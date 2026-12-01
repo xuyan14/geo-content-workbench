@@ -933,7 +933,7 @@ async function viewFactory() {
       <div><h1 class="text-2xl font-bold">内容管理</h1>
       <p class="text-slate-500 text-sm mt-1">生产、发布与真实引用追踪：发出的内容有没有被 AI 引用，决定生产策略是否延续</p></div>
       <div class="flex gap-2 shrink-0">
-        <button onclick="linkModal()" class="bg-white border border-vip-200 text-vip-600 text-sm font-medium px-4 py-2.5 rounded-lg hover:bg-vip-50">＋ 登记发文链接</button>
+        <button onclick="linkModal()" class="bg-white border border-vip-200 text-vip-600 text-sm font-medium px-4 h-8 inline-flex items-center rounded-lg hover:bg-vip-50">发布内容追踪</button>
         <button onclick="agentOpen()" class="bg-vip-600 hover:bg-vip-700 text-white text-sm font-medium px-4 py-2.5 rounded-lg">✦ 生产 Agent</button>
       </div>
     </div>
@@ -1047,7 +1047,7 @@ function renderLinkList(links) {
     <div class="bg-white rounded-2xl shadow-sm p-12 text-center">
       <div class="font-semibold text-slate-700">还没有登记发文链接</div>
       <div class="text-sm text-slate-400 mt-1.5">把平台生产或外部发布的文章链接添加进来，即可追踪它们在大模型回答中的真实引用</div>
-      <button onclick="linkModal()" class="mt-5 bg-vip-600 hover:bg-vip-700 text-white text-sm px-5 py-2.5 rounded-lg">＋ 登记发文链接</button>
+      <button onclick="linkModal()" class="mt-5 bg-vip-600 hover:bg-vip-700 text-white text-sm px-5 py-2.5 rounded-lg">发布内容追踪</button>
     </div>`;
   return `
     <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
@@ -2847,7 +2847,6 @@ function agentOpen(prefill) {
   renderAgent();
   if (prefill) { agentDraft = prefill; renderAgent(); const el = document.getElementById('agent-input'); if (el) { el.focus(); } }
 }
-function agentToggle() { agentVisible ? agentClose() : agentOpen(); }
 function agentClose() { agentVisible = false; renderAgent(); }
 function renderAgent() {
   const root = document.getElementById('agent-root');
@@ -2883,10 +2882,7 @@ function renderAgent() {
         </div>
       </div>
     </div>` : '';
-  root.innerHTML = panel + `
-    <button onclick="agentToggle()" class="fixed bottom-6 right-6 z-30 h-12 pl-4 pr-5 rounded-full bg-vip-600 hover:bg-vip-700 text-white text-sm font-medium shadow-lg flex items-center gap-2 transition ${agentVisible ? 'scale-95' : ''}">
-      <span class="text-lg leading-none">✦</span>生产 Agent
-    </button>`;
+  root.innerHTML = panel;
   const box = document.getElementById('agent-msgs');
   if (box) box.scrollTop = box.scrollHeight;
 }
