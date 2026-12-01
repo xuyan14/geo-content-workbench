@@ -38,6 +38,7 @@
 <script src="data/real-queries.js"></script>
 <script src="data/knowledge-cards.js"></script>
 <script src="data/real-snapshot.js"></script>
+<script src="data/product-evidence.js"></script>
 <script src="mock.js"></script>
 <style>
   ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#D9D9DE;border-radius:4px}::-webkit-scrollbar-thumb:hover{background:#C9C9CE}
@@ -273,115 +274,208 @@ function renderEvidenceShell() {
 }
 function kbSetType(t) { kbType = t; renderEvidenceShell(); }
 
-/* ================= 商品证据：导购 query 推荐 / 商品 ID 直查 ================= */
-let peState = { q: '', mode: '', items: null, selected: null, loading: false };
-const PE_EXAMPLES = ['娇兰精粹水去哪个平台买划算', '预算 1000 内，女包推荐', 'YSL粉气垫去哪个平台买色号全又便宜', '6921420499'];
+/* ================= 商品证据：① 按导购问题推荐 ② 按商品 ID 查证据（两个独立能力入口） ================= */
+let peState = { tab: 'query', q: '', sku: '', question: '', matched: false, similarity: 0, items: null, selected: null,
+  packages: null, idItem: undefined, idSearched: false, loading: false };
+const PE_SKU_EXAMPLES = ['6920106963017163920', '6919741912969831708'];
+function peSetTab(t) {
+  peState.tab = t;
+  peState.selected = null;
+  renderProductEvidence();
+}
+/* ---- ① 导购问题推荐 ---- */
 async function peSearch(preset) {
-  const kw = (preset != null ? preset : v('pe-q')).trim();
+  const kw = (preset != null ? preset : peState.q).trim();
   peState.q = kw;
-  if (!kw) { peState.items = null; peState.selected = null; renderProductEvidence(); return; }
+  if (!kw) return toast('请输入导购问题', 'err');
   peState.loading = true; peState.selected = null; renderProductEvidence();
   try {
-    const r = await API(`/products/evidence?q=${encodeURIComponent(kw)}`);
-    peState.mode = r.mode; peState.items = r.items || [];
-    peState.selected = peState.items.length ? peState.items[0].sku : null;
+    const r = await API(`/products/recommend?q=${encodeURIComponent(kw)}`);
+    peState.question = r.question; peState.matched = !!r.matched; peState.similarity = r.similarity || 0;
+    peState.items = r.items || [];
+    peState.selected = null;
   } catch (e) { toast(e.message, 'err'); peState.items = []; }
   peState.loading = false;
   renderProductEvidence();
 }
-function peSelect(sku) { peState.selected = peState.selected === sku ? null : sku; renderProductEvidence(); }
-function peUseInAgent(sku) {
-  const p = [...(peState.items || []), ...(peState.all || [])].find(x => x.sku === sku);
-  if (!p) return;
-  agentOpen(`围绕「${p.title}」生成一篇导购内容。证据要点：规格 ${Object.entries(p.attrs).map(([k, val]) => k + ' ' + val).join('、')}；活动价 ¥${p.price}（日常 ¥${p.origPrice}）；优惠 ${p.promos.map(x => x.desc).join('；')}。`);
+/* ---- ② 商品 ID 直查 ---- */
+async function peSearchSku(preset) {
+  const sku = (preset != null ? preset : peState.sku).trim().replace(/^#/, '');
+  peState.sku = sku;
+  if (!sku) return toast('请输入商品 ID', 'err');
+  peState.loading = true; peState.selected = null; renderProductEvidence();
+  try {
+    const r = await API(`/products/evidence?sku=${encodeURIComponent(sku)}`);
+    peState.idItem = r.item || null; peState.idSearched = true;
+  } catch (e) { toast(e.message, 'err'); }
+  peState.loading = false;
+  renderProductEvidence();
 }
+function peSelect(sku) { peState.selected = peState.selected === sku ? null : sku; renderProductEvidence(); }
+function peFind(sku) {
+  return [...(peState.items || []), ...((peState.packages || []).flatMap(x => x.items || [])), peState.idItem]
+    .find(x => x && x.sku === sku);
+}
+function peUseInAgent(sku) {
+  const p = peFind(sku);
+  if (!p) return;
+  agentOpen(`围绕「${p.title}」生成一篇导购内容。证据要点：特卖价 ¥${p.price}（市场价 ¥${p.marketPrice}，${p.discount}）；${p.vipPrice || ''}；规格 ${(p.colors || []).slice(0, 3).join('、') || '见详情'}；卖点 ${(p.sellingPoints || []).slice(0, 2).map(x => x.split('：')[0]).join('、')}。`);
+}
+/* ---- 商品卡片（推荐列表 / 证据包共用） ---- */
 function peCard(p) {
   const open = peState.selected === p.sku;
   return `
   <div class="bg-white rounded-xl shadow-sm overflow-hidden transition ${open ? 'ring-1 ring-vip-300' : 'hover:shadow'}">
     <div class="p-4 flex items-start gap-3.5 cursor-pointer" onclick="peSelect('${p.sku}')">
-      <div class="w-16 h-16 rounded-xl bg-gradient-to-br from-vip-50 to-slate-100 flex items-center justify-center text-3xl shrink-0">${p.icon}</div>
+      <div class="w-16 h-16 rounded-xl bg-slate-50 border border-slate-100 shrink-0 overflow-hidden flex items-center justify-center">
+        ${p.image ? `<img src="${esc(p.image)}" loading="lazy" class="w-full h-full object-cover" onerror="this.outerHTML='<span class=\\'text-2xl\\'>🛍️</span>'">` : '<span class="text-2xl">🛍️</span>'}
+      </div>
       <div class="flex-1 min-w-0">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="font-medium text-sm text-slate-800">${esc(p.title)}</span>
-          <span class="text-[11px] px-1.5 py-px rounded bg-slate-100 text-slate-500">${esc(p.category)}</span>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="text-[11px] px-1.5 py-px rounded bg-slate-100 text-slate-500">${esc(p.brand)}</span>
+          <span class="text-[11px] px-1.5 py-px rounded bg-slate-100 text-slate-400">${esc((p.cats || []).join(' / '))}</span>
         </div>
-        <div class="text-[11px] font-mono text-slate-400 mt-1">商品ID ${p.sku}<span class="mx-1.5 text-slate-200">|</span>${esc(p.brand)}</div>
-        ${p.match_reason ? `<div class="text-[11px] text-vip-600 mt-1.5">✦ ${esc(p.match_reason)}</div>` : ''}
-        <div class="mt-1.5 flex items-center gap-1 flex-wrap">
-          ${p.promos.map(x => `<span class="text-[11px] px-1.5 py-px rounded bg-rose-50 text-rose-500">${esc(x.type)}·${esc(x.desc.length > 18 ? x.desc.slice(0, 18) + '…' : x.desc)}</span>`).join('')}
+        <div class="font-medium text-sm text-slate-800 mt-1 leading-snug line-clamp-2">${esc(p.title)}</div>
+        <div class="text-[11px] font-mono text-slate-300 mt-1">ID ${p.sku}</div>
+        ${p.match_reason ? `<div class="text-[11px] text-vip-600 mt-1">✦ ${esc(p.match_reason)}</div>` : ''}
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span class="text-vip-600 font-bold text-base">¥${esc(p.price)}</span>
+          <span class="text-[11px] text-slate-400 line-through">¥${esc(p.marketPrice)}</span>
+          <span class="text-[11px] px-1.5 py-px rounded bg-rose-50 text-rose-500 font-medium">${esc(p.discount)}</span>
         </div>
       </div>
-      <div class="text-right shrink-0">
-        <div class="text-vip-600 font-bold text-lg leading-none">¥${p.price}<span class="text-[11px] font-normal text-slate-400 line-through ml-1.5">¥${p.origPrice}</span></div>
-        <div class="text-[11px] text-slate-400 mt-1.5">${p.evidence.length} 条证据</div>
-        <div class="text-[11px] mt-1 ${open ? 'text-vip-600' : 'text-slate-400'}">${open ? '收起 ▲' : '查看证据 ▼'}</div>
+      <div class="text-right shrink-0 self-center">
+        <div class="text-[11px] ${open ? 'text-vip-600' : 'text-slate-400'}">${open ? '收起证据 ▲' : '查看证据 ▼'}</div>
       </div>
     </div>
     ${open ? peDetail(p) : ''}
   </div>`;
 }
+/* ---- 证据详情：按真实素材字段分组（价格优惠 / 规格尺码 / 材质属性 / 卖点文案 / 服务保障 / 图片素材） ---- */
 function peDetail(p) {
+  const sec = (title, inner, extra = '') => `<div class="mb-4"><div class="text-xs font-semibold text-slate-500 mb-2">${title}${extra}</div>${inner}</div>`;
+  const bullet = arr => arr && arr.length ? `<ul class="space-y-1.5 text-xs text-slate-600 leading-relaxed">${arr.map(x => `<li class="flex gap-1.5"><span class="text-vip-300 shrink-0">·</span><span>${esc(x)}</span></li>`).join('')}</ul>` : '<div class="text-xs text-slate-300">（无此项数据）</div>';
+  const attrRows = (p.attrs || []).filter(([k]) => k);
+  const svcChips = arr => arr && arr.length ? `<div class="flex flex-wrap gap-1">${arr.map(x => { const t = x.split('：')[0].slice(0, 22); return `<span class="text-[11px] px-1.5 py-0.5 rounded bg-emerald-50/70 text-emerald-700 cursor-help" title="${esc(x)}">${esc(t)}</span>`; }).join('')}</div>` : '<div class="text-xs text-slate-300">（无此项数据）</div>';
+  const attrTable = rows => `<table class="w-full text-xs bg-white rounded-lg overflow-hidden border border-slate-100"><tbody>${rows.map(([k, val]) => `<tr class="border-b border-slate-50 last:border-0"><td class="px-2.5 py-1.5 text-slate-400 whitespace-nowrap align-top w-24">${esc(k)}</td><td class="px-2.5 py-1.5 text-slate-600">${esc(val)}</td></tr>`).join('')}</tbody></table>`;
   return `
-  <div class="border-t border-slate-100 bg-slate-50/60 p-5 grid grid-cols-3 gap-5">
-    <div class="col-span-1">
-      <div class="text-xs font-semibold text-slate-500 mb-2">规格属性</div>
-      <table class="w-full text-xs bg-white rounded-lg overflow-hidden border border-slate-100">
-        <tbody>${Object.entries(p.attrs).map(([k, val]) => `<tr class="border-b border-slate-50 last:border-0"><td class="px-2.5 py-1.5 text-slate-400 whitespace-nowrap w-20">${esc(k)}</td><td class="px-2.5 py-1.5 text-slate-600">${esc(val)}</td></tr>`).join('')}</tbody>
-      </table>
-      <div class="text-xs font-semibold text-slate-500 mt-4 mb-2">优惠活动</div>
-      ${p.promos.map(x => `<div class="bg-white border border-slate-100 rounded-lg px-2.5 py-2 mb-1.5 text-xs"><span class="text-rose-500 font-medium">${esc(x.type)}</span><span class="text-slate-600 ml-1.5">${esc(x.desc)}</span><div class="text-[11px] text-slate-400 mt-0.5">${esc(x.time)}</div></div>`).join('')}
+  <div class="border-t border-slate-100 bg-slate-50/60 p-5">
+    <div class="flex items-center gap-2 flex-wrap text-[11px] text-slate-400 mb-4">
+      <span>品牌 ${esc(p.brand)}${p.brandEn ? ' / ' + esc(p.brandEn) : ''}</span><span class="text-slate-200">|</span>
+      <span>商品编号 <span class="font-mono">${p.sku}</span></span><span class="text-slate-200">|</span>
+      <span>抓取时间 ${esc(p.crawledAt || '—')}</span>
+      ${p.link ? `<a href="${esc(p.link)}" target="_blank" class="text-vip-500 hover:underline ml-auto">商品详情页 ↗</a>` : ''}
     </div>
-    <div class="col-span-1">
-      <div class="text-xs font-semibold text-slate-500 mb-2">导购卖点</div>
-      <ul class="space-y-1.5 text-xs text-slate-600">${p.points.map(x => `<li class="flex gap-1.5"><span class="text-vip-400 shrink-0">·</span>${esc(x)}</li>`).join('')}</ul>
-      <button onclick="peUseInAgent('${p.sku}')" class="mt-4 bg-vip-600 hover:bg-vip-700 text-white text-xs px-3 py-2 rounded-lg">✦ 让 Agent 用此证据生产内容</button>
-    </div>
-    <div class="col-span-1">
-      <div class="text-xs font-semibold text-slate-500 mb-2">证据来源</div>
-      ${p.evidence.map(e => `<div class="bg-white border border-slate-100 rounded-lg px-2.5 py-2 mb-1.5">
-        <div class="text-[11px] text-slate-400"><span class="text-sky-600">${esc(e.source)}</span> · ${esc(e.title)}</div>
-        <div class="text-xs text-slate-500 mt-1 leading-relaxed">${esc(e.quote)}</div></div>`).join('')}
+    <div class="grid grid-cols-3 gap-5">
+      <div class="col-span-1">
+        ${sec('价格与优惠', `
+          <div class="bg-white border border-slate-100 rounded-lg p-3 mb-2">
+            <div class="flex items-baseline gap-2"><span class="text-vip-600 font-bold text-xl">¥${esc(p.price)}</span>
+            <span class="text-xs text-slate-400 line-through">¥${esc(p.marketPrice)}</span>
+            <span class="text-[11px] px-1.5 py-px rounded bg-rose-50 text-rose-500">${esc(p.discount)}</span></div>
+            ${p.vipPrice ? `<div class="text-[11px] text-amber-600 mt-1.5">👑 ${esc(p.vipPrice)}</div>` : ''}
+          </div>
+          ${(p.coupons || []).length ? `<div class="mb-2">${bullet(p.coupons.map(x => '券：' + x))}</div>` : ''}
+          ${(p.gifts || []).length ? `<div class="mb-2">${bullet(p.gifts.map(x => '赠：' + x))}</div>` : ''}
+          ${(p.promos || []).length ? `<div class="text-[11px] text-slate-400 mb-1">在售促销场次</div>${bullet(p.promos)}` : '<div class="text-xs text-slate-300">当前无额外券/赠品，特卖价即到手价</div>'}`)}
+        ${sec('规格与尺码', `${bullet(p.colors)}${(p.sizes || []).length ? `<div class="mt-2 text-[11px] text-slate-400">可售尺码 / 规格</div>${bullet(p.sizes)}` : ''}`)}
+        ${sec('图片素材', p.imageSet && p.imageSet.length ? `<div class="grid grid-cols-3 gap-1.5">${p.imageSet.slice(0, 6).map(u => `<img src="${esc(u)}" loading="lazy" class="w-full aspect-square object-cover rounded-lg border border-slate-100 bg-white" onerror="this.style.display='none'">`).join('')}</div>` : '<div class="text-xs text-slate-300">（无图集）</div>')}
+      </div>
+      <div class="col-span-1">
+        ${sec('材质与属性', `${attrTable(attrRows.slice(0, 8))}${attrRows.length > 8 ? `
+          <details class="mt-1.5"><summary class="text-[11px] text-vip-500 cursor-pointer">展开全部 ${attrRows.length} 项属性</summary><div class="mt-1.5">${attrTable(attrRows.slice(8))}</div></details>` : ''}`)}
+        ${sec('服务保障', `
+          <div class="text-[11px] text-slate-400 mb-1">商品售后</div>${svcChips(p.afterSale)}
+          <div class="text-[11px] text-slate-400 mt-2.5 mb-1">平台服务</div>${svcChips(p.platformService)}`)}
+      </div>
+      <div class="col-span-1">
+        ${sec('卖点文案', `
+          ${p.reason ? `<div class="bg-vip-50/50 border border-vip-100 rounded-lg p-3 text-xs text-slate-600 leading-relaxed mb-2.5"><span class="text-[11px] text-vip-500 font-medium block mb-1">推荐理由（可直接用作文章引入）</span>${esc(p.reason)}</div>` : ''}
+          ${(p.sellingPoints || []).length ? `<div class="text-[11px] text-slate-400 mb-1">商品卖点</div>${bullet(p.sellingPoints)}` : ''}
+          ${(p.audience || []).length ? `<div class="text-[11px] text-slate-400 mt-2.5 mb-1">适用人群</div>${bullet(p.audience)}` : ''}`)}
+        <button onclick="peUseInAgent('${p.sku}')" class="bg-vip-600 hover:bg-vip-700 text-white text-xs px-3 py-2 rounded-lg">✦ 让 Agent 用此证据生产内容</button>
+      </div>
     </div>
   </div>`;
 }
+/* ---- 主渲染：两个独立入口 tab ---- */
 function renderProductEvidence() {
   const el = document.getElementById('kb-body');
   if (!el) return;
   const s = peState;
+  /* 初始加载导购问题证据包列表 */
+  if (s.tab === 'query' && s.packages === null) {
+    API('/products/queries').then(r => { s.packages = r || []; renderProductEvidence(); }).catch(() => { s.packages = []; });
+  }
+  const tabs = [['query', '按导购问题推荐', '输入 query，推荐该意图下的商品并查看证据'], ['id', '按商品 ID 查证据', '输入商品编号，直接获取该商品的完整证据']];
   el.innerHTML = `
+    <div class="flex gap-2 mb-4">
+      ${tabs.map(([k, label, desc]) => `
+      <button onclick="peSetTab('${k}')" class="flex-1 text-left rounded-xl border px-4 py-2.5 transition ${s.tab === k ? 'border-vip-300 bg-vip-50/60' : 'border-slate-200 bg-white hover:border-vip-200'}">
+        <span class="text-sm font-medium ${s.tab === k ? 'text-vip-700' : 'text-slate-600'}">${label}</span>
+        <span class="block text-[11px] text-slate-400 mt-0.5">${desc}</span>
+      </button>`).join('')}
+    </div>
     <div class="bg-white rounded-2xl shadow-sm p-4 mb-4">
+      ${s.tab === 'query' ? `
       <div class="flex gap-2">
-        <div class="relative flex-1">
-          <svg class="w-4 h-4 absolute left-3 top-3 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M21 21l-4.3-4.3"/></svg>
-          <input id="pe-q" value="${esc(s.q)}" placeholder="输入导购问题（如「预算 1000 内女包推荐」）或商品 ID（如 6921420499）"
-            onkeydown="if(event.key==='Enter')peSearch()" class="w-full text-sm border border-slate-200 rounded-lg pl-9 pr-3 py-2.5 outline-none focus:ring-2 focus:ring-vip-200">
-        </div>
+        <input id="pe-q" value="${esc(s.q)}" oninput="peState.q=this.value" placeholder="输入导购问题，如「预算 1000 内，女包推荐，哪里买划算？」"
+          onkeydown="if(event.key==='Enter')peSearch()" class="flex-1 text-sm border border-slate-200 rounded-lg px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-vip-200">
         <button onclick="peSearch()" class="bg-vip-600 hover:bg-vip-700 text-white text-sm px-5 rounded-lg shrink-0">推荐商品</button>
       </div>
       <div class="flex items-center gap-1.5 mt-2.5 flex-wrap">
-        <span class="text-[11px] text-slate-400">试试：</span>
-        ${PE_EXAMPLES.map(x => `<button onclick="peSearch('${x}')" class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-500 hover:bg-vip-50 hover:text-vip-600">${esc(x)}</button>`).join('')}
+        <span class="text-[11px] text-slate-400">已有证据包：</span>
+        ${(s.packages || []).map(pk => `<button onclick="peSearch('${pk.question.replace(/'/g, '')}')" class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-500 hover:bg-vip-50 hover:text-vip-600">${esc(pk.question.length > 22 ? pk.question.slice(0, 22) + '…' : pk.question)}<span class="text-slate-300 ml-1">${pk.count}</span></button>`).join('') || '<span class="text-[11px] text-slate-300">加载中…</span>'}
+      </div>` : `
+      <div class="flex gap-2">
+        <input id="pe-sku" value="${esc(s.sku)}" oninput="peState.sku=this.value" placeholder="输入商品编号（19 位数字 ID）"
+          onkeydown="if(event.key==='Enter')peSearchSku()" class="flex-1 text-sm font-mono border border-slate-200 rounded-lg px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-vip-200">
+        <button onclick="peSearchSku()" class="bg-vip-600 hover:bg-vip-700 text-white text-sm px-5 rounded-lg shrink-0">获取证据</button>
       </div>
+      <div class="flex items-center gap-1.5 mt-2.5 flex-wrap">
+        <span class="text-[11px] text-slate-400">示例商品 ID：</span>
+        ${PE_SKU_EXAMPLES.map(x => `<button onclick="peSearchSku('${x}')" class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-500 hover:bg-vip-50 hover:text-vip-600">${x}</button>`).join('')}
+      </div>`}
     </div>
-    ${s.loading ? '<div class="py-16 text-center text-slate-400 text-sm">正在匹配商品证据…</div>' :
-    s.items === null ? `
-      <div class="text-xs text-slate-400 mb-2.5">热门商品证据库 · 点击任意商品查看规格、优惠与证据来源</div>
-      <div class="space-y-2.5">${PRODUCT_CARDS_FALLBACK()}</div>` :
-    !s.items.length ? '<div class="bg-white rounded-2xl p-10 text-center text-slate-400 text-sm">未匹配到商品，换个导购说法试试，或直接输入商品 ID</div>' : `
+    ${s.loading ? '<div class="py-16 text-center text-slate-400 text-sm">正在获取商品证据…</div>' :
+    s.tab === 'query' ? (
+      s.items === null ? `
+      <div class="text-xs text-slate-400 mb-2.5">导购问题证据包 · 每个 query 下已整理好的推荐商品及其完整证据</div>
+      <div class="space-y-4">${(s.packages || []).map(pk => `
+        <div class="bg-white/60 rounded-xl border border-slate-100 p-3">
+          <div class="flex items-center gap-2 px-1 pb-2.5">
+            <span class="text-sm font-medium text-slate-700">${esc(pk.question)}</span>
+            <span class="text-[11px] text-slate-400">${pk.count} 个商品</span>
+            <button onclick="peSearch('${pk.question.replace(/'/g, '')}')" class="ml-auto text-[11px] text-vip-500 hover:underline">查看推荐 →</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">${(pk.items || []).map(peCard).join('')}</div>
+        </div>`).join('') || '<div class="py-10 text-center text-slate-300 text-sm">暂无证据包</div>'}</div>` :
+      !s.items.length ? '<div class="bg-white rounded-2xl p-10 text-center text-slate-400 text-sm">未匹配到商品，换个导购说法试试</div>' : `
       <div class="flex items-center gap-2 mb-2.5 text-xs text-slate-400">
-        ${s.mode === 'id' ? `商品 ID <b class="text-slate-600 font-mono">${esc(s.q)}</b> 的证据` : `导购意图「<b class="text-slate-600">${esc(s.q)}</b>」推荐 ${s.items.length} 个商品`}
+        导购意图「<b class="text-slate-600">${esc(s.question)}</b>」· 推荐 ${s.items.length} 个商品
+        ${s.matched ? `<span class="text-[11px] px-1.5 py-px rounded bg-emerald-50 text-emerald-600">命中已有证据包${s.similarity ? ' · 相似度 ' + s.similarity + '%' : ''}</span>` : '<span class="text-[11px] px-1.5 py-px rounded bg-slate-100 text-slate-400">跨库关键词推荐</span>'}
       </div>
-      <div class="space-y-2.5">${s.items.map(peCard).join('')}</div>`}
+      <div class="space-y-2.5">${s.items.map(peCard).join('')}</div>`
+    ) : (
+      s.idItem === undefined ? '<div class="bg-white rounded-2xl p-10 text-center text-slate-400 text-sm">输入商品编号即可查看完整证据：价格优惠、规格尺码、材质属性、卖点文案、服务保障与图片素材</div>' :
+      s.idItem === null ? `<div class="bg-white rounded-2xl p-10 text-center text-slate-400 text-sm">未找到商品 ID <span class="font-mono">${esc(s.sku)}</span> 的证据，请核对编号</div>` :
+      `<div class="text-xs text-slate-400 mb-2.5">商品 ID <b class="text-slate-600 font-mono">${esc(s.sku)}</b> 的完整证据</div>
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden ring-1 ring-vip-300">
+        <div class="p-4 flex items-start gap-3.5">
+          <div class="w-16 h-16 rounded-xl bg-slate-50 border border-slate-100 shrink-0 overflow-hidden flex items-center justify-center">
+            ${s.idItem.image ? `<img src="${esc(s.idItem.image)}" class="w-full h-full object-cover" onerror="this.outerHTML='<span class=\\'text-2xl\\'>🛍️</span>'">` : '<span class="text-2xl">🛍️</span>'}
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="font-medium text-sm text-slate-800 leading-snug">${esc(s.idItem.title)}</div>
+            <div class="text-[11px] text-slate-400 mt-1">${esc(s.idItem.brand)} · ${esc((s.idItem.cats || []).join(' / '))}</div>
+          </div>
+          <div class="text-right shrink-0"><span class="text-vip-600 font-bold text-lg">¥${esc(s.idItem.price)}</span>
+          <span class="text-[11px] text-slate-400 line-through ml-1.5">¥${esc(s.idItem.marketPrice)}</span></div>
+        </div>
+        ${peDetail(s.idItem)}
+      </div>`
+    )}
   `;
-}
-function PRODUCT_CARDS_FALLBACK() {
-  /* 初始热门商品：从证据接口空参获取失败时也能本地渲染（mock 数据内嵌于接口层，这里走接口） */
-  if (!peState.all) {
-    API('/products/evidence?q=').then(r => { peState.all = r.items || []; peState.items = peState.items; renderProductEvidence(); }).catch(() => { peState.all = []; });
-    return '<div class="py-10 text-center text-slate-400 text-sm">加载商品库…</div>';
-  }
-  return peState.all.map(peCard).join('');
 }
 const kbUniq = (arrs) => [...new Set([].concat(...arrs))].filter(Boolean).sort();
 function kbFiltered() {
@@ -840,7 +934,7 @@ async function viewFactory() {
       <p class="text-slate-500 text-sm mt-1">生产、发布与真实引用追踪：发出的内容有没有被 AI 引用，决定生产策略是否延续</p></div>
       <div class="flex gap-2 shrink-0">
         <button onclick="linkModal()" class="bg-white border border-vip-200 text-vip-600 text-sm font-medium px-4 py-2.5 rounded-lg hover:bg-vip-50">＋ 登记发文链接</button>
-        <button onclick="factoryCreateModal()" class="bg-vip-600 hover:bg-vip-700 text-white text-sm font-medium px-4 py-2.5 rounded-lg">＋ 生产内容</button>
+        <button onclick="agentOpen()" class="bg-vip-600 hover:bg-vip-700 text-white text-sm font-medium px-4 py-2.5 rounded-lg">✦ 生产 Agent</button>
       </div>
     </div>
     <div id="fac-body"><div class="py-16 text-center text-slate-400 text-sm">加载中…</div></div>`;
@@ -931,8 +1025,8 @@ function facEmpty() {
     <div class="bg-white rounded-2xl shadow-sm p-12 text-center mt-2">
       <div class="w-14 h-14 rounded-2xl bg-vip-50 text-vip-500 flex items-center justify-center mx-auto text-2xl">✦</div>
       <div class="font-semibold mt-4 text-slate-700">还没有产出内容</div>
-      <div class="text-sm text-slate-400 mt-1.5">选择 AI 生成或本地上传，开始生产第一篇内容</div>
-      <button onclick="factoryCreateModal()" class="mt-5 bg-vip-600 hover:bg-vip-700 text-white text-sm font-medium px-5 py-2.5 rounded-lg">＋ 生产内容</button>
+      <div class="text-sm text-slate-400 mt-1.5">打开生产 Agent，输入生产方法即可开始生产第一篇内容</div>
+      <button onclick="agentOpen()" class="mt-5 bg-vip-600 hover:bg-vip-700 text-white text-sm font-medium px-5 py-2.5 rounded-lg">✦ 生产 Agent</button>
     </div>`;
 }
 
@@ -1189,34 +1283,8 @@ function templateDesc(t) {
     '场景方案': '场景 / 痛点拆解 / 分步方案 / 能力清单 / 效果预期' }[t] || '';
 }
 
-/* ---- 生产方式选择：AI 生成 / 本地上传 ---- */
-function factoryCreateModal() {
-  openModal(`
-    <div class="p-6">
-      <div class="flex items-center justify-between">
-        <h3 class="text-lg font-bold">选择生产方式</h3>
-        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none">✕</button>
-      </div>
-      <div class="text-xs text-slate-400 mt-1 mb-5">三种方式产出的内容统一进入内容管理与审核流程</div>
-      <div class="grid grid-cols-3 gap-3">
-        <button onclick="closeModal();agentOpen()" class="text-left border border-vip-100 bg-vip-50/40 hover:border-vip-400 rounded-2xl p-4 transition hover:shadow-sm">
-          <div class="w-10 h-10 rounded-xl bg-vip-600 text-white flex items-center justify-center text-lg">✦</div>
-          <div class="font-semibold mt-3 text-slate-800">生产 Agent<span class="text-[10px] px-1.5 py-0.5 rounded bg-vip-600 text-white align-middle ml-1.5 font-normal">推荐</span></div>
-          <div class="text-xs text-slate-400 mt-1.5 leading-relaxed">对话输入生产方法与上下文，随时调整底层生产策略</div>
-        </button>
-        <button onclick="factoryWizard()" class="text-left border border-slate-200 hover:border-vip-300 rounded-2xl p-4 transition hover:shadow-sm">
-          <div class="w-10 h-10 rounded-xl bg-slate-500 text-white flex items-center justify-center text-lg">✧</div>
-          <div class="font-semibold mt-3 text-slate-800">模板化生成</div>
-          <div class="text-xs text-slate-400 mt-1.5 leading-relaxed">选择目标模型与问题，按固定文体模板生成并自动审稿</div>
-        </button>
-        <button onclick="factoryUploadModal()" class="text-left border border-slate-200 hover:border-blue-300 rounded-2xl p-4 transition hover:shadow-sm">
-          <div class="w-10 h-10 rounded-xl bg-blue-500 text-white flex items-center justify-center text-lg">⬆</div>
-          <div class="font-semibold mt-3 text-slate-800">本地上传</div>
-          <div class="text-xs text-slate-400 mt-1.5 leading-relaxed">粘贴已写好的文章直接入库，进入待审核状态</div>
-        </button>
-      </div>
-    </div>`, 'max-w-xl');
-}
+/* ---- 生产入口统一合并到内容生产 Agent（模板化向导仍可从选题库带入） ---- */
+function factoryCreateModal() { agentOpen(); }
 
 /* ---- 本地上传 ---- */
 function factoryUploadModal() {
@@ -2771,6 +2839,8 @@ let agentMsgs = [];
 let agentBusy = false;
 let agentVisible = false;
 let agentDraft = '';
+let agentMode = '对比选购';
+function agentSetMode(m) { agentMode = m; renderAgent(); }
 function agentOpen(prefill) {
   agentVisible = true;
   if (!agentMsgs.length) agentMsgs.push({ role: 'agent', text: '你好，我是内容生产 Agent。\n\n· 告诉我生产方法或上下文（如「以后都先给结论，多引用商品证据，结尾加 FAQ」），我会记住并用于后续生成；\n· 说「围绕娇兰精粹水生成一篇」即可产出草稿；\n· 草稿可一键存入内容管理，进入待审核流程。' });
@@ -2799,6 +2869,10 @@ function renderAgent() {
             </div></div>`).join('')}
       </div>
       <div class="p-3 border-t border-slate-100 shrink-0">
+        <div class="flex items-center gap-1.5 flex-wrap mb-2">
+          <span class="text-[11px] text-slate-400 shrink-0">生产模式</span>
+          ${templates.map(t => `<button onclick="agentSetMode('${t}')" title="${esc(templateDesc(t))}" class="text-[11px] px-2 py-0.5 rounded-full border transition ${agentMode === t ? 'border-vip-400 bg-vip-50 text-vip-700 font-medium' : 'border-slate-200 text-slate-400 hover:border-vip-200 hover:text-vip-600'}">${t}</button>`).join('')}
+        </div>
         <textarea id="agent-input" rows="2" placeholder="输入生产方法 / 上下文，或「围绕 xx 生成一篇」…"
           oninput="agentDraft=this.value"
           onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();agentSend();}"
@@ -2842,7 +2916,7 @@ async function agentSend() {
   agentMsgs.push({ role: 'agent', text: '', typing: true });
   agentBusy = true; renderAgent();
   try {
-    const r = await API('/agent/chat', { method: 'POST', body: { text } });
+    const r = await API('/agent/chat', { method: 'POST', body: { text, mode: agentMode } });
     agentMsgs.pop();
     agentMsgs.push({ role: 'agent', text: r.reply, article: r.article || null });
   } catch (e) {
@@ -2859,6 +2933,7 @@ async function agentSave(i) {
     await API('/articles/manual', { method: 'POST', body: { title: a.title, body: a.body, template: a.template, source: 'agent', question: a.question } });
     m.saved = true; renderAgent();
     toast('已存入内容管理 · 待审核');
+    if (location.hash.includes('factory')) facReload();
   } catch (e) { toast(e.message, 'err'); }
 }
 function agentViewArticle(i) {
