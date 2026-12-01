@@ -131,6 +131,7 @@
 
 <!-- 弹层容器 -->
 <div id="modal-root"></div>
+<div id="agent-root"></div>
 <!-- 图表悬浮提示 -->
 <div id="svg-tip" class="hidden fixed z-50 bg-white border border-slate-200 rounded-lg shadow-lg px-3 py-2 w-44 pointer-events-none"></div>
 <!-- toast -->
@@ -206,8 +207,8 @@ const NAV = [
   ['monitor', '监测中心', 'M18 20V10M12 20V4M6 20v-6'],
   ['topics', '选题库', 'M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5'],
   ['answers', '大模型回答记录', 'M2.25 12.76c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 011.037-.443 48.282 48.282 0 005.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z'],
-  ['knowledge', '知识库', 'M4 19.5A2.5 2.5 0 016.5 17H20M4 19.5A2.5 2.5 0 016.5 22H20V2H6.5A2.5 2.5 0 004 4.5v15'],
-  ['factory', '内容工厂', 'M13 10V3L4 14h7v7l9-11h-7'],
+  ['knowledge', '证据中心', 'M4 19.5A2.5 2.5 0 016.5 17H20M4 19.5A2.5 2.5 0 016.5 22H20V2H6.5A2.5 2.5 0 004 4.5v15'],
+  ['factory', '内容管理', 'M13 10V3L4 14h7v7l9-11h-7'],
 ];
 
 function renderNav() {
@@ -242,11 +243,145 @@ const KB_TAG_LABEL = { passed: '已通过', rejected: '已拒绝', deleted: '已
 let kbState = { q: '', quality: '', topic: '', src: '', tag: '', cautionOnly: false, page: KB_PAGE };
 let kbCards = [];
 
+let kbType = 'brand';
 async function viewKnowledge() {
   document.getElementById('view').innerHTML = '<div class="py-16 text-center text-slate-400 text-sm">加载中…</div>';
   kbCards = await API('/knowledge-cards').catch(() => []);
   kbState.page = KB_PAGE;
-  renderKnowledge();
+  renderEvidenceShell();
+}
+/* 证据中心外壳：顶部 type 切换（平台品牌证据 / 商品证据），子视图渲染进 #kb-body */
+function renderEvidenceShell() {
+  const types = [
+    ['brand', '平台品牌证据', '平台事实卡、服务政策与外部报道，回答「这个品牌可不可信」', 'M4 19.5A2.5 2.5 0 016.5 17H20M4 19.5A2.5 2.5 0 016.5 22H20V2H6.5A2.5 2.5 0 004 4.5v15'],
+    ['product', '商品证据', '导购意图下的商品推荐：规格、属性、价格与优惠活动', 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4'],
+  ];
+  document.getElementById('view').innerHTML = `
+    <div class="mb-4"><h1 class="text-2xl font-bold">证据中心</h1>
+    <p class="text-slate-500 text-sm mt-1">两类证据统一沉淀，作为内容生产与 AI 引用的可信来源</p></div>
+    <div class="grid grid-cols-2 gap-3 mb-5">
+      ${types.map(([id, label, desc, d]) => `
+      <button onclick="kbSetType('${id}')" class="text-left rounded-xl border px-4 py-3.5 transition flex items-start gap-3 ${kbType === id ? 'border-vip-400 bg-vip-50/60 shadow-sm' : 'border-slate-200 bg-white hover:border-vip-200'}">
+        <span class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${kbType === id ? 'bg-vip-600 text-white' : 'bg-slate-100 text-slate-400'}">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg></span>
+        <span><span class="block text-sm font-semibold ${kbType === id ? 'text-vip-700' : 'text-slate-700'}">${label}</span>
+        <span class="block text-xs text-slate-400 mt-1 leading-relaxed">${desc}</span></span>
+      </button>`).join('')}
+    </div>
+    <div id="kb-body"></div>`;
+  if (kbType === 'brand') renderKnowledge(); else renderProductEvidence();
+}
+function kbSetType(t) { kbType = t; renderEvidenceShell(); }
+
+/* ================= 商品证据：导购 query 推荐 / 商品 ID 直查 ================= */
+let peState = { q: '', mode: '', items: null, selected: null, loading: false };
+const PE_EXAMPLES = ['娇兰精粹水去哪个平台买划算', '预算 1000 内，女包推荐', 'YSL粉气垫去哪个平台买色号全又便宜', '6921420499'];
+async function peSearch(preset) {
+  const kw = (preset != null ? preset : v('pe-q')).trim();
+  peState.q = kw;
+  if (!kw) { peState.items = null; peState.selected = null; renderProductEvidence(); return; }
+  peState.loading = true; peState.selected = null; renderProductEvidence();
+  try {
+    const r = await API(`/products/evidence?q=${encodeURIComponent(kw)}`);
+    peState.mode = r.mode; peState.items = r.items || [];
+    peState.selected = peState.items.length ? peState.items[0].sku : null;
+  } catch (e) { toast(e.message, 'err'); peState.items = []; }
+  peState.loading = false;
+  renderProductEvidence();
+}
+function peSelect(sku) { peState.selected = peState.selected === sku ? null : sku; renderProductEvidence(); }
+function peUseInAgent(sku) {
+  const p = [...(peState.items || []), ...(peState.all || [])].find(x => x.sku === sku);
+  if (!p) return;
+  agentOpen(`围绕「${p.title}」生成一篇导购内容。证据要点：规格 ${Object.entries(p.attrs).map(([k, val]) => k + ' ' + val).join('、')}；活动价 ¥${p.price}（日常 ¥${p.origPrice}）；优惠 ${p.promos.map(x => x.desc).join('；')}。`);
+}
+function peCard(p) {
+  const open = peState.selected === p.sku;
+  return `
+  <div class="bg-white rounded-xl shadow-sm overflow-hidden transition ${open ? 'ring-1 ring-vip-300' : 'hover:shadow'}">
+    <div class="p-4 flex items-start gap-3.5 cursor-pointer" onclick="peSelect('${p.sku}')">
+      <div class="w-16 h-16 rounded-xl bg-gradient-to-br from-vip-50 to-slate-100 flex items-center justify-center text-3xl shrink-0">${p.icon}</div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-medium text-sm text-slate-800">${esc(p.title)}</span>
+          <span class="text-[11px] px-1.5 py-px rounded bg-slate-100 text-slate-500">${esc(p.category)}</span>
+        </div>
+        <div class="text-[11px] font-mono text-slate-400 mt-1">商品ID ${p.sku}<span class="mx-1.5 text-slate-200">|</span>${esc(p.brand)}</div>
+        ${p.match_reason ? `<div class="text-[11px] text-vip-600 mt-1.5">✦ ${esc(p.match_reason)}</div>` : ''}
+        <div class="mt-1.5 flex items-center gap-1 flex-wrap">
+          ${p.promos.map(x => `<span class="text-[11px] px-1.5 py-px rounded bg-rose-50 text-rose-500">${esc(x.type)}·${esc(x.desc.length > 18 ? x.desc.slice(0, 18) + '…' : x.desc)}</span>`).join('')}
+        </div>
+      </div>
+      <div class="text-right shrink-0">
+        <div class="text-vip-600 font-bold text-lg leading-none">¥${p.price}<span class="text-[11px] font-normal text-slate-400 line-through ml-1.5">¥${p.origPrice}</span></div>
+        <div class="text-[11px] text-slate-400 mt-1.5">${p.evidence.length} 条证据</div>
+        <div class="text-[11px] mt-1 ${open ? 'text-vip-600' : 'text-slate-400'}">${open ? '收起 ▲' : '查看证据 ▼'}</div>
+      </div>
+    </div>
+    ${open ? peDetail(p) : ''}
+  </div>`;
+}
+function peDetail(p) {
+  return `
+  <div class="border-t border-slate-100 bg-slate-50/60 p-5 grid grid-cols-3 gap-5">
+    <div class="col-span-1">
+      <div class="text-xs font-semibold text-slate-500 mb-2">规格属性</div>
+      <table class="w-full text-xs bg-white rounded-lg overflow-hidden border border-slate-100">
+        <tbody>${Object.entries(p.attrs).map(([k, val]) => `<tr class="border-b border-slate-50 last:border-0"><td class="px-2.5 py-1.5 text-slate-400 whitespace-nowrap w-20">${esc(k)}</td><td class="px-2.5 py-1.5 text-slate-600">${esc(val)}</td></tr>`).join('')}</tbody>
+      </table>
+      <div class="text-xs font-semibold text-slate-500 mt-4 mb-2">优惠活动</div>
+      ${p.promos.map(x => `<div class="bg-white border border-slate-100 rounded-lg px-2.5 py-2 mb-1.5 text-xs"><span class="text-rose-500 font-medium">${esc(x.type)}</span><span class="text-slate-600 ml-1.5">${esc(x.desc)}</span><div class="text-[11px] text-slate-400 mt-0.5">${esc(x.time)}</div></div>`).join('')}
+    </div>
+    <div class="col-span-1">
+      <div class="text-xs font-semibold text-slate-500 mb-2">导购卖点</div>
+      <ul class="space-y-1.5 text-xs text-slate-600">${p.points.map(x => `<li class="flex gap-1.5"><span class="text-vip-400 shrink-0">·</span>${esc(x)}</li>`).join('')}</ul>
+      <button onclick="peUseInAgent('${p.sku}')" class="mt-4 bg-vip-600 hover:bg-vip-700 text-white text-xs px-3 py-2 rounded-lg">✦ 让 Agent 用此证据生产内容</button>
+    </div>
+    <div class="col-span-1">
+      <div class="text-xs font-semibold text-slate-500 mb-2">证据来源</div>
+      ${p.evidence.map(e => `<div class="bg-white border border-slate-100 rounded-lg px-2.5 py-2 mb-1.5">
+        <div class="text-[11px] text-slate-400"><span class="text-sky-600">${esc(e.source)}</span> · ${esc(e.title)}</div>
+        <div class="text-xs text-slate-500 mt-1 leading-relaxed">${esc(e.quote)}</div></div>`).join('')}
+    </div>
+  </div>`;
+}
+function renderProductEvidence() {
+  const el = document.getElementById('kb-body');
+  if (!el) return;
+  const s = peState;
+  el.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-sm p-4 mb-4">
+      <div class="flex gap-2">
+        <div class="relative flex-1">
+          <svg class="w-4 h-4 absolute left-3 top-3 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M21 21l-4.3-4.3"/></svg>
+          <input id="pe-q" value="${esc(s.q)}" placeholder="输入导购问题（如「预算 1000 内女包推荐」）或商品 ID（如 6921420499）"
+            onkeydown="if(event.key==='Enter')peSearch()" class="w-full text-sm border border-slate-200 rounded-lg pl-9 pr-3 py-2.5 outline-none focus:ring-2 focus:ring-vip-200">
+        </div>
+        <button onclick="peSearch()" class="bg-vip-600 hover:bg-vip-700 text-white text-sm px-5 rounded-lg shrink-0">推荐商品</button>
+      </div>
+      <div class="flex items-center gap-1.5 mt-2.5 flex-wrap">
+        <span class="text-[11px] text-slate-400">试试：</span>
+        ${PE_EXAMPLES.map(x => `<button onclick="peSearch('${x}')" class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-500 hover:bg-vip-50 hover:text-vip-600">${esc(x)}</button>`).join('')}
+      </div>
+    </div>
+    ${s.loading ? '<div class="py-16 text-center text-slate-400 text-sm">正在匹配商品证据…</div>' :
+    s.items === null ? `
+      <div class="text-xs text-slate-400 mb-2.5">热门商品证据库 · 点击任意商品查看规格、优惠与证据来源</div>
+      <div class="space-y-2.5">${PRODUCT_CARDS_FALLBACK()}</div>` :
+    !s.items.length ? '<div class="bg-white rounded-2xl p-10 text-center text-slate-400 text-sm">未匹配到商品，换个导购说法试试，或直接输入商品 ID</div>' : `
+      <div class="flex items-center gap-2 mb-2.5 text-xs text-slate-400">
+        ${s.mode === 'id' ? `商品 ID <b class="text-slate-600 font-mono">${esc(s.q)}</b> 的证据` : `导购意图「<b class="text-slate-600">${esc(s.q)}</b>」推荐 ${s.items.length} 个商品`}
+      </div>
+      <div class="space-y-2.5">${s.items.map(peCard).join('')}</div>`}
+  `;
+}
+function PRODUCT_CARDS_FALLBACK() {
+  /* 初始热门商品：从证据接口空参获取失败时也能本地渲染（mock 数据内嵌于接口层，这里走接口） */
+  if (!peState.all) {
+    API('/products/evidence?q=').then(r => { peState.all = r.items || []; peState.items = peState.items; renderProductEvidence(); }).catch(() => { peState.all = []; });
+    return '<div class="py-10 text-center text-slate-400 text-sm">加载商品库…</div>';
+  }
+  return peState.all.map(peCard).join('');
 }
 const kbUniq = (arrs) => [...new Set([].concat(...arrs))].filter(Boolean).sort();
 function kbFiltered() {
@@ -295,13 +430,10 @@ function renderKnowledge() {
   ].join('');
   const ksel = (id, cur, opts, allLabel) => `<select id="${id}" onchange="setKbFilter('${id}', this.value)" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-600">
       <option value="">${allLabel}</option>${opts.map(o => `<option value="${esc(o)}" ${o === cur ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-  document.getElementById('view').innerHTML = `
-    <div class="flex items-center justify-between mb-5">
-      <div><h1 class="text-2xl font-bold">知识库</h1>
-      <p class="text-slate-500 text-sm mt-1">知识卡治理与文章沉淀，内容将作为生成时的证据注入</p></div>
-      <div class="flex gap-2 items-center">
-        <button onclick="kbAddDocModal()" class="bg-vip-600 text-white text-sm px-4 py-2 rounded-lg hover:bg-vip-700">+ 添加文章</button>
-      </div>
+  document.getElementById('kb-body').innerHTML = `
+    <div class="flex items-center justify-between mb-4">
+      <div class="text-xs text-slate-400">知识卡治理与文章沉淀，内容将作为生成时的证据注入</div>
+      <button onclick="kbAddDocModal()" class="bg-vip-600 text-white text-sm px-4 py-2 rounded-lg hover:bg-vip-700">+ 添加文章</button>
     </div>
     <div class="grid grid-cols-4 xl:grid-cols-8 gap-2 mb-4">${kpis}</div>
     <div class="bg-white rounded-2xl shadow-sm p-4 mb-4 flex flex-wrap items-center gap-2">
@@ -693,17 +825,23 @@ async function delTopic(id) { if (!confirm('删除该选题？')) return; await 
 
 /* AI 拓词功能已下线（入口与弹窗移除，后端 /topics/expand 接口暂保留便于恢复） */
 
-/* ================= 内容工厂 ================= */
+/* ================= 内容管理（内容列表 / 发文链接 / 引用透视） ================= */
 let facFilter = { status: '', q: '' };
+let facTab = 'articles';
+let _facLinks = null;
+let _facQueries = [];
 
 async function viewFactory() {
   const bid = platform ? platform.id : 0;
   if (!bid) return emptyView('平台信息未加载，请刷新页面重试');
   document.getElementById('view').innerHTML = `
     <div class="flex items-center justify-between">
-      <div><h1 class="text-2xl font-bold">内容工厂</h1>
-      <p class="text-slate-500 text-sm mt-1">已产出内容与生产状态一览；AI 生成 / 本地上传 → 自动审稿 → 人工审核</p></div>
-      <button onclick="factoryCreateModal()" class="bg-vip-600 hover:bg-vip-700 text-white text-sm font-medium px-4 py-2.5 rounded-lg shrink-0">＋ 生产内容</button>
+      <div><h1 class="text-2xl font-bold">内容管理</h1>
+      <p class="text-slate-500 text-sm mt-1">生产、发布与真实引用追踪：发出的内容有没有被 AI 引用，决定生产策略是否延续</p></div>
+      <div class="flex gap-2 shrink-0">
+        <button onclick="linkModal()" class="bg-white border border-vip-200 text-vip-600 text-sm font-medium px-4 py-2.5 rounded-lg hover:bg-vip-50">＋ 登记发文链接</button>
+        <button onclick="factoryCreateModal()" class="bg-vip-600 hover:bg-vip-700 text-white text-sm font-medium px-4 py-2.5 rounded-lg">＋ 生产内容</button>
+      </div>
     </div>
     <div id="fac-body"><div class="py-16 text-center text-slate-400 text-sm">加载中…</div></div>`;
   await facReload();
@@ -713,8 +851,11 @@ async function facReload() {
   let arts = [];
   try { arts = await API(`/articles?brand_id=${selBrandVal()}`); } catch (e) {}
   window._facArts = arts;
+  try { _facLinks = await API('/content-links'); } catch (e) { _facLinks = _facLinks || []; }
+  if (!_facQueries.length) { try { _facQueries = await API(`/monitor/queries?brand_id=${selBrandVal()}`).catch(() => []); } catch (e) {} }
   facRender();
 }
+function facSetTab(t) { facTab = t; facRender(); }
 
 function facSetStatus(k) { facFilter.status = k; facRender(); }
 function facSetQ(v) {
@@ -728,12 +869,24 @@ function facRender() {
   const el = document.getElementById('fac-body');
   if (!el) return;
   const arts = window._facArts || [];
+  const links = _facLinks || [];
+  const citedN = links.filter(l => l.cite_count > 0).length;
+  const tabs = [['articles', '内容列表', arts.length], ['links', '发文链接', links.length], ['insight', '引用透视', links.length ? citedN : null]];
+  const tabBar = `
+    <div class="flex items-center gap-1 mt-4 mb-3 border-b border-slate-200">
+      ${tabs.map(([k, label, n]) => `
+      <button onclick="facSetTab('${k}')" class="relative text-sm px-4 py-2.5 -mb-px border-b-2 transition ${facTab === k ? 'border-vip-600 text-vip-700 font-semibold' : 'border-transparent text-slate-400 hover:text-slate-600'}">${label}${n != null ? `<span class="ml-1 text-[11px] font-normal ${facTab === k ? 'text-vip-400' : 'text-slate-300'}">${n}</span>` : ''}</button>`).join('')}
+      <div class="flex-1"></div>
+      ${facTab !== 'articles' ? '<span class="text-[11px] text-slate-300 pb-2">引用口径：大模型回答的 cited_links 与登记链接归一化匹配</span>' : ''}
+    </div>`;
+  if (facTab === 'links') { el.innerHTML = tabBar + renderLinkList(links); return; }
+  if (facTab === 'insight') { el.innerHTML = tabBar + renderLinkInsight(links); return; }
   const f = facFilter;
   const shown = arts.filter(a => (!f.status || a.status === f.status)
     && (!f.q || (a.title || '').toLowerCase().includes(f.q.toLowerCase())));
   const tabDefs = [['', '全部内容'], ['pending_review', '待审核'], ['approved', '已通过'], ['rejected', '已驳回']];
   const cnt = k => k ? arts.filter(a => a.status === k).length : arts.length;
-  el.innerHTML = `
+  el.innerHTML = tabBar + `
     <div class="flex flex-wrap items-center gap-2 mt-4 mb-3">
       ${tabDefs.map(([k, label]) => `
         <button onclick="facSetStatus('${k}')" class="text-xs font-medium leading-[18px] px-3 py-1 rounded-lg ${f.status === k ? 'bg-vip-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-vip-300 hover:text-vip-700'}">${label}<span class="ml-1 opacity-70">${cnt(k)}</span></button>`).join('')}
@@ -784,9 +937,243 @@ function facEmpty() {
 }
 
 function facSourceBadge(s) {
+  if (s === 'agent') return '<span class="inline-flex items-center whitespace-nowrap text-xs px-2 py-0.5 rounded bg-violet-50 text-violet-600">✦ Agent 生成</span>';
   return s === 'upload'
     ? '<span class="inline-flex items-center whitespace-nowrap text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-600">⬆ 本地上传</span>'
     : '<span class="inline-flex items-center whitespace-nowrap text-xs px-2 py-0.5 rounded bg-vip-50 text-vip-600">✦ AI 生成</span>';
+}
+
+/* ================= 发文链接：登记 → 问题关联 → 大模型回答引用匹配 ================= */
+const linkQName = id => { const q = _facQueries.find(x => x.id === id); return q ? q.question : '问题 ' + id; };
+const linkRunDate = rid => { const s = String(rid || ''); return /^\d{8}$/.test(s) ? s.slice(4, 6) + '/' + s.slice(6, 8) : '批次 ' + s; };
+const linkDomain = u => { try { return new URL(u).hostname; } catch (e) { return u; } };
+
+function renderLinkList(links) {
+  if (!links.length) return `
+    <div class="bg-white rounded-2xl shadow-sm p-12 text-center">
+      <div class="font-semibold text-slate-700">还没有登记发文链接</div>
+      <div class="text-sm text-slate-400 mt-1.5">把平台生产或外部发布的文章链接添加进来，即可追踪它们在大模型回答中的真实引用</div>
+      <button onclick="linkModal()" class="mt-5 bg-vip-600 hover:bg-vip-700 text-white text-sm px-5 py-2.5 rounded-lg">＋ 登记发文链接</button>
+    </div>`;
+  return `
+    <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+      <table class="w-full text-sm">
+        <thead><tr class="text-left text-xs text-slate-400">
+          <th class="px-5 py-3 font-medium">文章 / 链接</th>
+          <th class="px-3 py-3 font-medium w-20">来源</th>
+          <th class="px-3 py-3 font-medium">关联问题</th>
+          <th class="px-3 py-3 font-medium w-24">被引用</th>
+          <th class="px-3 py-3 font-medium w-32">覆盖引擎</th>
+          <th class="px-3 py-3 font-medium w-24">最近引用</th>
+          <th class="px-3 py-3 font-medium w-28">操作</th>
+        </tr></thead>
+        <tbody>
+        ${links.map(l => `
+          <tr class="border-t border-slate-100 hover:bg-slate-50">
+            <td class="px-5 py-3.5 max-w-[300px]">
+              <div class="text-slate-700 font-medium truncate cursor-pointer hover:text-vip-600" onclick="linkDetail(${l.id})">${esc(l.title)}</div>
+              <a href="${esc(l.url)}" target="_blank" class="text-[11px] text-slate-400 hover:text-vip-500 font-mono truncate block" title="${esc(l.url)}">${esc(linkDomain(l.url))} ↗</a>
+            </td>
+            <td class="px-3 py-3.5">${l.source === 'platform'
+              ? '<span class="text-xs px-2 py-0.5 rounded bg-vip-50 text-vip-600 whitespace-nowrap">平台生产</span>'
+              : '<span class="text-xs px-2 py-0.5 rounded bg-sky-50 text-sky-600 whitespace-nowrap">外部发布</span>'}</td>
+            <td class="px-3 py-3.5 max-w-[220px]">
+              ${(l.query_ids || []).length ? `<div class="flex flex-wrap gap-1">${l.query_ids.slice(0, 2).map(id => `<span class="text-[11px] px-1.5 py-px rounded bg-slate-100 text-slate-500 max-w-[200px] truncate" title="${esc(linkQName(id))}">${esc(linkQName(id).slice(0, 18))}</span>`).join('')}${l.query_ids.length > 2 ? `<span class="text-[11px] text-slate-400">+${l.query_ids.length - 2}</span>` : ''}</div>`
+              : '<button onclick="linkModal(' + l.id + ')" class="text-[11px] text-amber-600 hover:underline">＋ 关联问题</button>'}
+            </td>
+            <td class="px-3 py-3.5">${l.cite_count
+              ? `<b class="text-emerald-600 text-base">${l.cite_count}</b><span class="text-[11px] text-slate-400 ml-0.5">次</span>`
+              : '<span class="text-xs px-2 py-0.5 rounded bg-rose-50 text-rose-500">未被引用</span>'}</td>
+            <td class="px-3 py-3.5 text-xs text-slate-500">${l.engines.length ? l.engines.map(e => `<span class="inline-block mr-1">${esc(e)}</span>`).join('') : '<span class="text-slate-300">—</span>'}</td>
+            <td class="px-3 py-3.5 text-xs text-slate-500">${l.last_cited_run ? linkRunDate(l.last_cited_run) : '<span class="text-slate-300">—</span>'}</td>
+            <td class="px-3 py-3.5 whitespace-nowrap">
+              <button onclick="linkDetail(${l.id})" class="text-xs text-vip-600 hover:bg-vip-50 px-2 py-1 rounded">引用明细</button>
+              <button onclick="delLink(${l.id})" class="text-xs text-slate-300 hover:text-rose-500 px-1.5 py-1 rounded" title="删除">✕</button>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+/* ---- 引用透视：整体覆盖、趋势与问题×内容表现 ---- */
+function renderLinkInsight(links) {
+  const totalCites = links.reduce((a, l) => a + l.cite_count, 0);
+  const citedLinks = links.filter(l => l.cite_count > 0);
+  const coveredQ = [...new Set(links.flatMap(l => l.query_ids || []))];
+  const totalQ = _facQueries.length || 0;
+  const byRun = {};
+  links.forEach(l => Object.entries(l.by_run || {}).forEach(([r, c]) => byRun[r] = (byRun[r] || 0) + c));
+  const runKeys = Object.keys(byRun).sort();
+  const max = Math.max(1, ...runKeys.map(r => byRun[r]));
+  const W = 620, H = 150, bw = Math.min(56, (W - 40) / Math.max(1, runKeys.length) - 18);
+  const bars = runKeys.map((r, i) => {
+    const x = 30 + i * ((W - 50) / Math.max(1, runKeys.length)), h = Math.round((H - 44) * byRun[r] / max);
+    return `<rect x="${x}" y="${H - 30 - h}" width="${bw}" height="${h}" rx="4" fill="#E6007E" opacity="${0.35 + 0.65 * byRun[r] / max}"><title>${linkRunDate(r)}：${byRun[r]} 次引用</title></rect>
+      <text x="${x + bw / 2}" y="${H - 36 - h}" text-anchor="middle" font-size="11" fill="#757575">${byRun[r]}</text>
+      <text x="${x + bw / 2}" y="${H - 10}" text-anchor="middle" font-size="10" fill="#A7A3AD">${linkRunDate(r)}</text>`;
+  }).join('');
+  const qRows = coveredQ.map(qid => {
+    const ls = links.filter(l => (l.query_ids || []).includes(qid));
+    const cites = ls.reduce((a, l) => a + l.cite_count, 0);
+    const curR = runKeys[runKeys.length - 1], prevR = runKeys[runKeys.length - 2];
+    const cur = ls.reduce((a, l) => a + ((l.by_run || {})[curR] || 0), 0);
+    const prev = ls.reduce((a, l) => a + ((l.by_run || {})[prevR] || 0), 0);
+    const advice = !cites ? ['未被引用', '建议调整内容或投放渠道', 'text-rose-500']
+      : cur >= prev ? ['引用稳定/上涨', '策略有效，建议延续该生产策略', 'text-emerald-600']
+      : ['引用回落', '检查渠道活动有效期与内容时效性', 'text-amber-600'];
+    return { qid, n: ls.length, cites, cur, prev, advice };
+  }).sort((a, b) => b.cites - a.cites);
+  const zeroN = links.filter(l => !l.cite_count).length;
+  const kpi = (val, label, cls = 'text-slate-800') => `<div class="bg-white rounded-xl px-4 py-3 shadow-sm"><b class="text-xl ${cls}">${val}</b><span class="block text-[11px] text-slate-400 mt-1">${label}</span></div>`;
+  return `
+    <div class="grid grid-cols-4 gap-3 mb-4">
+      ${kpi(links.length, '已登记发文链接')}
+      ${kpi(`${citedLinks.length}<span class="text-sm font-normal text-slate-400"> / ${links.length}</span>`, '被 AI 引用的链接', 'text-emerald-600')}
+      ${kpi(totalCites, '累计被引用次数', 'text-vip-600')}
+      ${kpi(`${coveredQ.length}<span class="text-sm font-normal text-slate-400"> / ${totalQ}</span>`, '已关联问题 / 监测问题', 'text-sky-600')}
+    </div>
+    ${zeroN || coveredQ.length < totalQ ? `
+    <div class="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 mb-4 text-xs text-amber-700 leading-relaxed">
+      <b>策略提醒：</b>
+      ${zeroN ? `${zeroN} 条链接至今未被任何大模型引用，建议复查内容结构与投放渠道；` : ''}
+      ${coveredQ.length < totalQ ? `还有 ${totalQ - coveredQ.length} 个监测问题没有关联任何发文，存在内容覆盖空白。` : ''}
+    </div>` : ''}
+    <div class="bg-white rounded-2xl shadow-sm p-5 mb-4">
+      <div class="font-semibold card-title mb-1">引用趋势 <span class="text-xs text-slate-400 font-normal ml-1">全部登记链接按采样日的被引用次数</span></div>
+      ${runKeys.length ? `<svg viewBox="0 0 ${W} ${H}" class="w-full max-w-3xl mt-2">${bars}</svg>` : '<div class="text-slate-300 text-sm py-8 text-center">暂无引用数据</div>'}
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+      <div class="px-5 pt-4 pb-2 font-semibold card-title">问题 × 内容引用表现 <span class="text-xs text-slate-400 font-normal ml-1">生产策略是否延续的判断依据</span></div>
+      <table class="w-full text-sm mt-2">
+        <thead><tr class="text-left text-xs text-slate-400">
+          <th class="px-5 py-2.5 font-medium">监测问题</th>
+          <th class="px-3 py-2.5 font-medium w-24">关联文章</th>
+          <th class="px-3 py-2.5 font-medium w-28">累计引用</th>
+          <th class="px-3 py-2.5 font-medium w-32">近2期引用</th>
+          <th class="px-3 py-2.5 font-medium w-56">策略建议</th>
+        </tr></thead>
+        <tbody>
+        ${qRows.map(r => `
+          <tr class="border-t border-slate-100 hover:bg-slate-50">
+            <td class="px-5 py-3 text-slate-700 max-w-[320px]"><div class="truncate" title="${esc(linkQName(r.qid))}">${esc(linkQName(r.qid))}</div></td>
+            <td class="px-3 py-3 text-slate-500">${r.n} 篇</td>
+            <td class="px-3 py-3">${r.cites ? `<b class="text-emerald-600">${r.cites}</b> 次` : '<span class="text-rose-400">0 次</span>'}</td>
+            <td class="px-3 py-3 text-xs text-slate-500">${runKeys.length ? `${r.prev} → <b class="${r.cur >= r.prev ? 'text-emerald-600' : 'text-amber-600'}">${r.cur}</b> 次` : '—'}</td>
+            <td class="px-3 py-3 text-xs"><span class="${r.advice[2]} font-medium">${r.advice[0]}</span><span class="text-slate-400 ml-1">${r.advice[1]}</span></td>
+          </tr>`).join('') || '<tr><td colspan="5" class="py-10 text-center text-slate-400 text-sm">登记链接并关联问题后，这里会出现透视分析</td></tr>'}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+/* ---- 登记 / 编辑发文链接（含问题多选关联） ---- */
+function linkModal(id) {
+  const l = id ? (_facLinks || []).find(x => x.id === id) : null;
+  window._lk = { id: id || null, sel: new Set(l ? (l.query_ids || []) : []), q: '', source: l ? l.source : 'external',
+    draft: { url: l ? l.url : '', title: l ? l.title : '' } };
+  renderLinkModal();
+}
+function renderLinkModal() {
+  const w = window._lk;
+  const qs = _facQueries.filter(q => !w.q || (q.question || '').toLowerCase().includes(w.q.toLowerCase()));
+  openModal(`
+    <div class="p-6">
+      <div class="flex items-center justify-between mb-1">
+        <h3 class="text-lg font-bold">${w.id ? '编辑发文链接' : '登记发文链接'}</h3>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none">✕</button>
+      </div>
+      <div class="text-xs text-slate-400 mb-4">粘贴已发布文章的 URL，每次采样的大模型回答会自动匹配它的被引用情况</div>
+      <label class="text-slate-600 text-sm font-medium">文章链接 <span class="text-rose-400">*</span></label>
+      <input id="lk-url" value="${esc(w.draft.url)}" oninput="window._lk.draft.url=this.value" placeholder="https://…" class="w-full mt-1.5 border border-slate-200 rounded-lg px-3 py-2 text-[13px] font-mono focus:outline-none focus:border-vip-400">
+      <label class="text-slate-600 text-sm font-medium mt-3.5 block">标题</label>
+      <input id="lk-title" value="${esc(w.draft.title)}" oninput="window._lk.draft.title=this.value" placeholder="文章标题，便于识别" class="w-full mt-1.5 border border-slate-200 rounded-lg px-3 py-2 text-[13px] focus:outline-none focus:border-vip-400">
+      <div class="flex items-center gap-2 mt-3.5 text-sm">
+        <span class="text-slate-600 font-medium">来源</span>
+        ${[['external', '外部发布'], ['platform', '本平台生产']].map(([val, lab]) => `
+        <button onclick="lkSetSource('${val}')" class="text-xs px-3 py-1.5 rounded-lg ${w.source === val ? 'bg-vip-600 text-white' : 'bg-white border border-slate-200 text-slate-500'}">${lab}</button>`).join('')}
+      </div>
+      <div class="flex items-center justify-between mt-4 mb-2">
+        <span class="text-slate-600 text-sm font-medium">关联监测问题<span class="text-xs text-slate-400 font-normal ml-1.5">引用将按问题维度透视</span></span>
+        <span class="text-xs text-slate-400">已选 <b class="text-vip-700">${w.sel.size}</b></span>
+      </div>
+      <input id="lk-q" value="${esc(w.q)}" oninput="lkSetQ(this.value)" placeholder="搜索问题…" class="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-vip-300">
+      <div class="border border-slate-200 rounded-xl max-h-48 overflow-y-auto divide-y divide-slate-100 mt-2">
+        ${qs.slice(0, 60).map(q => `
+        <label class="flex items-center gap-2.5 px-3.5 py-2 text-xs cursor-pointer hover:bg-slate-50 ${w.sel.has(q.id) ? 'bg-vip-50/50' : ''}">
+          <input type="checkbox" ${w.sel.has(q.id) ? 'checked' : ''} onchange="lkToggleQ(${q.id}, this.checked)" class="w-3.5 h-3.5 accent-vip-600 shrink-0">
+          <span class="text-slate-600 leading-relaxed">${esc(q.question)}</span>
+        </label>`).join('') || '<div class="py-6 text-center text-slate-300 text-xs">无匹配问题</div>'}
+        ${qs.length > 60 ? `<div class="px-3.5 py-2 text-[11px] text-slate-300">仅显示前 60 条，可搜索缩小范围</div>` : ''}
+      </div>
+      <div class="flex justify-end gap-2.5 mt-5">
+        <button onclick="closeModal()" class="px-5 py-2 text-sm rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">取消</button>
+        <button onclick="saveLink()" class="bg-vip-600 hover:bg-vip-700 text-white text-sm font-medium px-5 py-2 rounded-lg">${w.id ? '保存' : '登记并匹配引用'}</button>
+      </div>
+    </div>`, 'max-w-xl');
+}
+function lkSetSource(s) { window._lk.source = s; renderLinkModal(); }
+function lkSetQ(val) {
+  window._lk.q = val;
+  renderLinkModal();
+  const el = document.getElementById('lk-q');
+  if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+}
+function lkToggleQ(id, on) { const w = window._lk; on ? w.sel.add(id) : w.sel.delete(id); renderLinkModal(); }
+async function saveLink() {
+  const w = window._lk;
+  const url = v('lk-url'), title = v('lk-title');
+  if (!url) return toast('请填写文章链接', 'err');
+  const payload = { url, title, source: w.source, query_ids: [...w.sel] };
+  try {
+    if (w.id) await API(`/content-links/${w.id}`, { method: 'PATCH', body: payload });
+    else await API('/content-links', { method: 'POST', body: payload });
+    closeModal(); toast('已保存，引用数据已更新');
+    await facReload();
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function delLink(id) {
+  if (!confirm('删除该发文链接及其引用记录视图？')) return;
+  await API(`/content-links/${id}`, { method: 'DELETE' });
+  toast('已删除'); await facReload();
+}
+/* ---- 引用明细弹窗：哪些采样、哪些问题、哪些引擎引用了这篇 ---- */
+function linkDetail(id) {
+  const l = (_facLinks || []).find(x => x.id === id);
+  if (!l) return;
+  const rows = (l.citations || []).slice().sort((a, b) => b.run_id - a.run_id);
+  openModal(`
+    <div class="p-6">
+      <div class="flex items-start justify-between mb-1">
+        <h3 class="text-lg font-bold pr-4 leading-snug">${esc(l.title)}</h3>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none shrink-0">✕</button>
+      </div>
+      <a href="${esc(l.url)}" target="_blank" class="text-xs text-vip-500 font-mono break-all">${esc(l.url)} ↗</a>
+      <div class="flex gap-5 mt-3 mb-4 text-xs text-slate-500">
+        <span>累计引用 <b class="text-emerald-600 text-base">${l.cite_count}</b> 次</span>
+        <span>覆盖引擎 ${l.engines.length ? l.engines.join(' / ') : '—'}</span>
+        <span>关联问题 ${(l.query_ids || []).length} 个</span>
+      </div>
+      ${rows.length ? `
+      <div class="border border-slate-100 rounded-xl overflow-hidden">
+        <table class="w-full text-xs">
+          <thead><tr class="text-left text-slate-400"><th class="px-4 py-2.5 font-medium">采样日</th><th class="px-3 py-2.5 font-medium">被引用的问题</th><th class="px-3 py-2.5 font-medium w-20">引擎</th></tr></thead>
+          <tbody>${rows.slice(0, 80).map(c => `
+            <tr class="border-t border-slate-50"><td class="px-4 py-2 text-slate-500 whitespace-nowrap">${linkRunDate(c.run_id)}</td>
+            <td class="px-3 py-2 text-slate-600"><div class="max-w-[340px] truncate" title="${esc(linkQName(c.query_id))}">${esc(linkQName(c.query_id))}</div></td>
+            <td class="px-3 py-2 text-slate-500">${esc(c.engine)}</td></tr>`).join('')}
+          </tbody>
+        </table>
+        ${rows.length > 80 ? `<div class="px-4 py-2 text-[11px] text-slate-300 border-t border-slate-50">仅显示前 80 条，共 ${rows.length} 条</div>` : ''}
+      </div>` : `
+      <div class="rounded-xl bg-rose-50/70 border border-rose-100 p-4 text-xs text-rose-500 leading-relaxed">
+        至今未在任何大模型回答中检测到该链接的引用。<br>建议：检查内容是否结论前置、结构清晰，或调整投放渠道后等待下一轮采样。
+      </div>`}
+      <div class="flex justify-between items-center mt-5">
+        <button onclick="linkModal(${l.id})" class="text-xs text-slate-500 hover:text-vip-600">✎ 编辑链接与问题关联</button>
+        <button onclick="closeModal()" class="px-5 py-2 text-sm rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">关闭</button>
+      </div>
+    </div>`, 'max-w-2xl');
 }
 function facModelIcons(a) {
   const ms = (a.gen_meta && a.gen_meta.models) || [];
@@ -810,14 +1197,19 @@ function factoryCreateModal() {
         <h3 class="text-lg font-bold">选择生产方式</h3>
         <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none">✕</button>
       </div>
-      <div class="text-xs text-slate-400 mt-1 mb-5">两种方式产出的内容统一进入审核流程</div>
-      <div class="grid grid-cols-2 gap-4">
-        <button onclick="factoryWizard()" class="text-left border border-vip-100 bg-vip-50/40 hover:border-vip-400 rounded-2xl p-5 transition hover:shadow-sm">
+      <div class="text-xs text-slate-400 mt-1 mb-5">三种方式产出的内容统一进入内容管理与审核流程</div>
+      <div class="grid grid-cols-3 gap-3">
+        <button onclick="closeModal();agentOpen()" class="text-left border border-vip-100 bg-vip-50/40 hover:border-vip-400 rounded-2xl p-4 transition hover:shadow-sm">
           <div class="w-10 h-10 rounded-xl bg-vip-600 text-white flex items-center justify-center text-lg">✦</div>
-          <div class="font-semibold mt-3 text-slate-800">AI 生成<span class="text-[10px] px-1.5 py-0.5 rounded bg-vip-600 text-white align-middle ml-1.5 font-normal">推荐</span></div>
-          <div class="text-xs text-slate-400 mt-1.5 leading-relaxed">选择目标模型与要优化的问题，按文体模板生成并自动审稿</div>
+          <div class="font-semibold mt-3 text-slate-800">生产 Agent<span class="text-[10px] px-1.5 py-0.5 rounded bg-vip-600 text-white align-middle ml-1.5 font-normal">推荐</span></div>
+          <div class="text-xs text-slate-400 mt-1.5 leading-relaxed">对话输入生产方法与上下文，随时调整底层生产策略</div>
         </button>
-        <button onclick="factoryUploadModal()" class="text-left border border-slate-200 hover:border-blue-300 rounded-2xl p-5 transition hover:shadow-sm">
+        <button onclick="factoryWizard()" class="text-left border border-slate-200 hover:border-vip-300 rounded-2xl p-4 transition hover:shadow-sm">
+          <div class="w-10 h-10 rounded-xl bg-slate-500 text-white flex items-center justify-center text-lg">✧</div>
+          <div class="font-semibold mt-3 text-slate-800">模板化生成</div>
+          <div class="text-xs text-slate-400 mt-1.5 leading-relaxed">选择目标模型与问题，按固定文体模板生成并自动审稿</div>
+        </button>
+        <button onclick="factoryUploadModal()" class="text-left border border-slate-200 hover:border-blue-300 rounded-2xl p-4 transition hover:shadow-sm">
           <div class="w-10 h-10 rounded-xl bg-blue-500 text-white flex items-center justify-center text-lg">⬆</div>
           <div class="font-semibold mt-3 text-slate-800">本地上传</div>
           <div class="text-xs text-slate-400 mt-1.5 leading-relaxed">粘贴已写好的文章直接入库，进入待审核状态</div>
@@ -2374,6 +2766,112 @@ const abMode = async () => {
   return AB_MODE;
 };
 
+/* ================= 内容生产 Agent（右下角对话窗口：策略记忆 + 证据驱动生成 + 一键入库） ================= */
+let agentMsgs = [];
+let agentBusy = false;
+let agentVisible = false;
+let agentDraft = '';
+function agentOpen(prefill) {
+  agentVisible = true;
+  if (!agentMsgs.length) agentMsgs.push({ role: 'agent', text: '你好，我是内容生产 Agent。\n\n· 告诉我生产方法或上下文（如「以后都先给结论，多引用商品证据，结尾加 FAQ」），我会记住并用于后续生成；\n· 说「围绕娇兰精粹水生成一篇」即可产出草稿；\n· 草稿可一键存入内容管理，进入待审核流程。' });
+  renderAgent();
+  if (prefill) { agentDraft = prefill; renderAgent(); const el = document.getElementById('agent-input'); if (el) { el.focus(); } }
+}
+function agentToggle() { agentVisible ? agentClose() : agentOpen(); }
+function agentClose() { agentVisible = false; renderAgent(); }
+function renderAgent() {
+  const root = document.getElementById('agent-root');
+  const panel = agentVisible ? `
+    <div class="fixed bottom-[92px] right-6 z-30 w-[400px] max-w-[calc(100vw-3rem)] h-[600px] max-h-[72vh] bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center gap-2.5 bg-gradient-to-r from-vip-50/80 to-white shrink-0">
+        <span class="w-8 h-8 rounded-lg bg-vip-600 text-white flex items-center justify-center text-base">✦</span>
+        <div class="flex-1"><div class="text-sm font-semibold text-slate-800">内容生产 Agent</div>
+        <div class="text-[11px] text-slate-400">对话维护生产策略 · 证据驱动生成 · 一键入库</div></div>
+        <button onclick="agentClose()" class="text-slate-400 hover:text-slate-600 text-lg leading-none px-1">✕</button>
+      </div>
+      <div id="agent-msgs" class="flex-1 overflow-y-auto px-4 py-3 space-y-3 bg-slate-50/50">
+        ${agentMsgs.map((m, i) => m.role === 'user'
+          ? `<div class="flex justify-end"><div class="max-w-[85%] bg-vip-600 text-white text-[13px] leading-relaxed rounded-2xl rounded-br-md px-3.5 py-2.5 whitespace-pre-wrap">${esc(m.text)}</div></div>`
+          : `<div class="flex gap-2"><span class="w-6 h-6 rounded-md bg-vip-100 text-vip-600 flex items-center justify-center text-xs shrink-0 mt-0.5">✦</span>
+            <div class="max-w-[88%] min-w-0">
+              <div class="bg-white border border-slate-100 text-slate-600 text-[13px] leading-relaxed rounded-2xl rounded-tl-md px-3.5 py-2.5 whitespace-pre-wrap">${m.typing ? '<span class="text-slate-300">正在思考与组织证据…</span>' : esc(m.text)}</div>
+              ${m.article ? agentArticleCard(m, i) : ''}
+            </div></div>`).join('')}
+      </div>
+      <div class="p-3 border-t border-slate-100 shrink-0">
+        <textarea id="agent-input" rows="2" placeholder="输入生产方法 / 上下文，或「围绕 xx 生成一篇」…"
+          oninput="agentDraft=this.value"
+          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();agentSend();}"
+          class="w-full text-[13px] border border-slate-200 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-vip-200 resize-none">${esc(agentDraft)}</textarea>
+        <div class="flex items-center justify-between mt-2">
+          <span class="text-[11px] text-slate-300">Enter 发送 · Shift+Enter 换行</span>
+          <button onclick="agentSend()" ${agentBusy ? 'disabled' : ''} class="bg-vip-600 hover:bg-vip-700 text-white text-xs px-4 py-1.5 rounded-lg ${agentBusy ? 'opacity-50' : ''}">${agentBusy ? '生成中…' : '发送'}</button>
+        </div>
+      </div>
+    </div>` : '';
+  root.innerHTML = panel + `
+    <button onclick="agentToggle()" class="fixed bottom-6 right-6 z-30 h-12 pl-4 pr-5 rounded-full bg-vip-600 hover:bg-vip-700 text-white text-sm font-medium shadow-lg flex items-center gap-2 transition ${agentVisible ? 'scale-95' : ''}">
+      <span class="text-lg leading-none">✦</span>生产 Agent
+    </button>`;
+  const box = document.getElementById('agent-msgs');
+  if (box) box.scrollTop = box.scrollHeight;
+}
+function agentArticleCard(m, i) {
+  const a = m.article;
+  return `
+    <div class="mt-2 bg-white border border-vip-100 rounded-xl p-3 shadow-sm">
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <span class="text-[11px] px-1.5 py-px rounded bg-vip-50 text-vip-600">${esc(a.template)}</span>
+        <span class="text-[11px] text-slate-400 truncate">目标问题：${esc(a.question.slice(0, 26))}</span>
+      </div>
+      <div class="font-semibold text-[13px] text-slate-800 mt-1.5 leading-snug">${esc(a.title)}</div>
+      <div class="text-xs text-slate-400 mt-1.5 line-clamp-4 whitespace-pre-wrap">${esc(a.body.replace(/[#*|>`-]/g, '').slice(0, 220))}…</div>
+      <div class="flex gap-2 mt-2.5">
+        ${m.saved
+          ? '<span class="text-xs text-emerald-600 px-3 py-1.5">✓ 已存入内容管理（待审核）</span>'
+          : `<button onclick="agentSave(${i})" class="bg-vip-600 hover:bg-vip-700 text-white text-xs px-3 py-1.5 rounded-lg">存入内容管理</button>`}
+        <button onclick="agentViewArticle(${i})" class="text-xs border border-slate-200 text-slate-500 px-3 py-1.5 rounded-lg hover:bg-slate-50">查看全文</button>
+      </div>
+    </div>`;
+}
+async function agentSend() {
+  const text = agentDraft.trim();
+  if (!text || agentBusy) return;
+  agentMsgs.push({ role: 'user', text });
+  agentDraft = '';
+  agentMsgs.push({ role: 'agent', text: '', typing: true });
+  agentBusy = true; renderAgent();
+  try {
+    const r = await API('/agent/chat', { method: 'POST', body: { text } });
+    agentMsgs.pop();
+    agentMsgs.push({ role: 'agent', text: r.reply, article: r.article || null });
+  } catch (e) {
+    agentMsgs.pop();
+    agentMsgs.push({ role: 'agent', text: '出错了：' + e.message });
+  }
+  agentBusy = false; renderAgent();
+}
+async function agentSave(i) {
+  const m = agentMsgs[i];
+  if (!m || !m.article || m.saved) return;
+  const a = m.article;
+  try {
+    await API('/articles/manual', { method: 'POST', body: { title: a.title, body: a.body, template: a.template, source: 'agent', question: a.question } });
+    m.saved = true; renderAgent();
+    toast('已存入内容管理 · 待审核');
+  } catch (e) { toast(e.message, 'err'); }
+}
+function agentViewArticle(i) {
+  const a = agentMsgs[i] && agentMsgs[i].article;
+  if (!a) return;
+  openModal(`
+    <div class="flex items-start justify-between p-5 border-b border-slate-100">
+      <div class="font-bold text-lg leading-snug pr-4">${esc(a.title)}</div>
+      <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none">✕</button>
+    </div>
+    <div class="p-5 max-h-[65vh] overflow-y-auto"><div class="markdown text-sm">${marked.parse(a.body)}</div></div>`, 'max-w-3xl');
+}
+
 /* ================= 路由与辅助 ================= */
 function emptyView(msg) {
   document.getElementById('view').innerHTML = `<div class="text-slate-400 py-20 text-center">${msg}</div>`;
@@ -2394,6 +2892,7 @@ async function render() {
 }
 
 window.addEventListener('hashchange', render);
+renderAgent();
 refreshPlatform().then(render);
 </script>
 </body>

@@ -116,6 +116,169 @@
     { id: 1, brand_id: 1, status: 'completed', total: 48, done: 48, started_at: iso(60 * 146), finished_at: iso(60 * 145) },
   ];
 
+  /* ---------- 商品证据库（导购意图 → 商品推荐；sku 直查） ---------- */
+  const PRODUCTS = [
+    { sku: '6921420499', title: '娇兰 帝皇蜂姿蜜润修护精粹水 150ml', brand: '娇兰', category: '美妆护肤', icon: '🧴',
+      price: 585, origPrice: 760,
+      attrs: { 规格: '150ml', 产地: '法国', 保质期: '36 个月', 适合肤质: '干性 / 混合性', 核心成分: '帝皇蜂姿蜂蜜、蜂皇浆' },
+      promos: [{ type: '优惠券', desc: '满 500 减 80 店铺券，可叠加平台满减', time: '10/21–11/11' }, { type: '赠品', desc: '赠同款精粹水 30ml 小样', time: '赠完即止' }],
+      points: ['官方授权渠道供货，正品险承保', '88VIP 券后历史低价 304.65 元', '买 300ml 装赠同款 285ml，折算单价更低'],
+      evidence: [{ source: '商品详情页', title: '规格参数', quote: '帝皇蜂姿蜜润修护精粹水，150ml，产地法国，保质期 36 个月。' }, { source: '活动页', title: '双 11 预售', quote: '10/21–11/11 期间满 500 减 80，赠同款 30ml 小样。' }, { source: '价格监测', title: '历史价格', quote: '88VIP 叠加满减后曾出现 304.65 元低价（需用券）。' }],
+      keywords: ['娇兰', '精粹水', '精华水', '帝皇蜂姿', '护肤'] },
+    { sku: '7103882105', title: 'YSL 圣罗兰 粉气垫粉底液 SPF50+ PA+++', brand: 'YSL', category: '彩妆底妆', icon: '💄',
+      price: 450, origPrice: 620,
+      attrs: { 规格: '14g', 色号: 'B10 / B20 / BR20 / B25 / B30 / BR10 / BR12 / B40', 防晒: 'SPF50+ PA+++', 妆效: '半哑光奶油肌', 产地: '法国' },
+      promos: [{ type: '满减', desc: '跨店每满 300 减 50', time: '10/24–11/11' }, { type: '会员', desc: '会员加赠 mini 唇膏', time: '11/01–11/11' }],
+      points: ['B10/B20 等热门色号易断货，选购先看色号库存', '京东自营叠加消费券后约 450 元', '百亿补贴渠道价格更低但色号不全'],
+      evidence: [{ source: '商品详情页', title: '色号表', quote: '在售色号 B10、BR10、B20、BR20、B25、B30、BR12、B40。' }, { source: '价格监测', title: '渠道比价', quote: '京东自营约 450 元；淘宝渠道曾现 300 元低价（色号不全）。' }],
+      keywords: ['YSL', '圣罗兰', '粉气垫', '气垫', '粉底', '色号'] },
+    { sku: '5512003788', title: '海蓝之谜 修护精萃水 100ml', brand: '海蓝之谜', category: '美妆护肤', icon: '🌊',
+      price: 830, origPrice: 1160,
+      attrs: { 规格: '100ml / 150ml', 产地: '美国', 核心成分: '神奇活性精萃 Miracle Broth', 适合肤质: '全肤质，敏感肌可用' },
+      promos: [{ type: '套装', desc: '精萃水 + 面霜组合装立减 200', time: '常驻' }, { type: '积分', desc: '官网购买双倍积分', time: '常驻' }],
+      points: ['品牌官网与旗舰店货源最稳', '大促期间套装折算更划算', '注意甄别低价代购渠道'],
+      evidence: [{ source: '品牌官网', title: '产品说明', quote: '修护精萃水蕴含神奇活性精萃，全肤质适用。' }, { source: '价格监测', title: '渠道比价', quote: '官网 1160 元，大促旗舰店套装折算约 830 元。' }],
+      keywords: ['海蓝之谜', 'LAMER', '精萃水', '修护'] },
+    { sku: '8803115420', title: '范思哲 粉耀晶钻女士香水 50ml', brand: '范思哲', category: '香水香氛', icon: '🌸',
+      price: 329, origPrice: 495,
+      attrs: { 规格: '50ml / 90ml', 香调: '花果香调', 前调: '柚子、石榴', 后调: '琥珀、麝香', 产地: '意大利' },
+      promos: [{ type: '直降', desc: '限时 6.6 折', time: '10/25–11/03' }, { type: '赠品', desc: '赠同系列身体乳 50ml', time: '11/01 起' }],
+      points: ['丁禹兮同款话题热度高', '电商大促折扣力度大于官方渠道', '90ml 装折算单价更优'],
+      evidence: [{ source: '商品详情页', title: '香调说明', quote: '粉耀晶钻为花果香调，前调柚子石榴，后调琥珀麝香。' }, { source: '活动页', title: '限时折扣', quote: '10/25–11/03 限时 6.6 折，赠同系列身体乳。' }],
+      keywords: ['范思哲', 'VERSACE', '粉耀晶钻', '香水'] },
+    { sku: '3309761254', title: '波司登 极寒系列鹅绒羽绒服', brand: '波司登', category: '服饰鞋包', icon: '🧥',
+      price: 1299, origPrice: 1899,
+      attrs: { 填充物: '90% 白鹅绒', 充绒量: '220g（L 码）', 蓬松度: '800+', 尺码: 'S–3XL', 防泼水: '是' },
+      promos: [{ type: '满减', desc: '每满 1000 减 150', time: '10/21–11/11' }, { type: '以旧换新', desc: '旧羽绒服回收抵 100 元', time: '常驻' }],
+      points: ['鹅绒填充 + 800 蓬松度，极寒场景保暖性强', '大促叠加满减后约 1299 元', '线下门店可试穿再线上比价下单'],
+      evidence: [{ source: '商品详情页', title: '规格参数', quote: '90% 白鹅绒，充绒量 220g，蓬松度 800+，防泼水面料。' }],
+      keywords: ['波司登', '羽绒服', '鹅绒', '极寒'] },
+    { sku: '4408227631', title: '卡诗 黑钻钥源洗发水 250ml', brand: '卡诗', category: '美发护发', icon: '🧴',
+      price: 238, origPrice: 320,
+      attrs: { 规格: '250ml', 功效: '强韧修护、防断发', 适合发质: '受损 / 易断发质', 产地: '西班牙' },
+      promos: [{ type: '组合', desc: '洗发水 + 护发素组合 8 折', time: '常驻' }],
+      points: ['专业沙龙线品牌', '组合装比单买划算', '大促期间旗舰店赠旅行装'],
+      evidence: [{ source: '商品详情页', title: '功效说明', quote: '黑钻钥源系列主打强韧修护，适合受损易断发质。' }],
+      keywords: ['卡诗', '洗发水', '黑钻', '护发'] },
+    { sku: '9907114382', title: 'COACH 蔻驰 经典老花托特包', brand: 'COACH', category: '服饰鞋包', icon: '👜',
+      price: 1099, origPrice: 1950,
+      attrs: { 材质: '涂层帆布 + 皮革', 尺寸: '33 × 29 × 14cm', 颜色: '卡其 / 深棕 / 黑色', 闭合: '磁扣' },
+      promos: [{ type: '特卖', desc: '品牌特卖专场 5.6 折起', time: '10/27–11/02' }],
+      points: ['预算 1000 左右轻奢女包热门选择', '特卖渠道折扣显著低于专柜', '支持正品险与七天无理由'],
+      evidence: [{ source: '商品详情页', title: '规格参数', quote: '经典老花托特，涂层帆布材质，33×29×14cm。' }, { source: '活动页', title: '特卖专场', quote: '10/27–11/02 特卖 5.6 折起。' }],
+      keywords: ['COACH', '蔻驰', '女包', '托特包', '轻奢'] },
+    { sku: '2209456017', title: '资生堂 悦薇小针管眼霜 20ml', brand: '资生堂', category: '美妆护肤', icon: '👁️',
+      price: 469, origPrice: 620,
+      attrs: { 规格: '20ml', 功效: '淡纹紧致', 核心成分: '视黄醇衍生物、4MSK', 产地: '日本' },
+      promos: [{ type: '赠品', desc: '赠悦薇水乳旅行装', time: '11/01–11/11' }],
+      points: ['视黄醇类淡纹眼霜代表产品', '大促赠品价值约 150 元'],
+      evidence: [{ source: '商品详情页', title: '成分说明', quote: '含视黄醇衍生物与 4MSK，主打淡纹紧致。' }],
+      keywords: ['资生堂', '悦薇', '眼霜', '小针管'] },
+  ];
+
+  /* ---------- 发文链接与引用匹配（底层用大模型回答的 cited_links 做归一化 URL 匹配） ---------- */
+  const normUrl = (u) => String(u || '').split('#')[0].split('?')[0].replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '').toLowerCase();
+  const DEFAULT_LINKS = [
+    { id: 1, url: 'https://t.vip.com/redirect.php?url=eyJzY2hlbWVjb2RlIjoibWlnX2NvZGUiLCJzaGFyZUNvZGUiOiI0a2JnMTgwMDAwMHMzcTM5In0', title: '娇兰精粹水 - 唯品会（品牌投放短链）', source: 'platform', query_ids: [100000243, 100000239], created_at: '2026-10-20T10:00:00' },
+    { id: 2, url: 'http://mp.weixin.qq.com/s?__biz=MjM5MzY1NTk5NA==&mid=2650707847&idx=1&sn=c18fba006462272c1c529f7a10e151c2', title: '上新限时大惠：娇兰复原蜜/双效精华/精粹水（公众号推文）', source: 'external', query_ids: [100000243, 100000242], created_at: '2026-10-18T09:00:00' },
+    { id: 3, url: 'http://m.guangdiu.com/detail.php?id=30151359', title: '88VIP：娇兰帝皇蜂姿精粹水 304.65 元（逛丢好价）', source: 'external', query_ids: [100000243], created_at: '2026-10-19T14:00:00' },
+    { id: 4, url: 'https://m.smzdm.com/p/184020877/', title: '娇兰帝皇蜂姿蜜润修护精粹水 300ml 好价（什么值得买）', source: 'external', query_ids: [100000243], created_at: '2026-10-21T08:00:00' },
+    { id: 5, url: 'https://www.dzwww.com/xinwen/jishixinwen/202610/t20261021_18225701.htm', title: '2026 京东双 11 护肤品怎么买更划算（大众网新闻稿）', source: 'external', query_ids: [100000243, 100000242], created_at: '2026-10-21T09:30:00' },
+    { id: 6, url: 'https://m.lamer.com.cn/', title: '海蓝之谜官网 - 全链路层层抗老', source: 'external', query_ids: [100000242], created_at: '2026-10-15T11:00:00' },
+    { id: 7, url: 'https://zhuanlan.zhihu.com/p/1053208999', title: 'YSL 粉气垫全色号选购指南（新投放，观察中）', source: 'external', query_ids: [100000239], created_at: '2026-10-26T16:00:00' },
+  ];
+  let contentLinks;
+  try { contentLinks = JSON.parse(localStorage.getItem('wb_content_links') || 'null') || DEFAULT_LINKS.map(x => ({ ...x })); }
+  catch (e) { contentLinks = DEFAULT_LINKS.map(x => ({ ...x })); }
+  const saveLinks = () => { try { localStorage.setItem('wb_content_links', JSON.stringify(contentLinks)); } catch (e) {} };
+  /* 引用明细：扫描真实快照的全部采样回答，命中归一化 URL 即计一次引用 */
+  function linkCitations(link) {
+    if (!SNAP) return [];
+    const target = normUrl(link.url);
+    const out = [];
+    SNAP.samples.forEach(s => {
+      (s.cited_links || []).forEach(l => {
+        if (normUrl(l.url) === target) out.push({ run_id: s.run_id, query_id: s.query_id, engine: s.engine, sample_id: s.id, brand_mentioned: s.brand_mentioned });
+      });
+    });
+    return out;
+  }
+  const linkView = (l) => {
+    const cites = linkCitations(l);
+    const byDate = {};
+    cites.forEach(c => { byDate[c.run_id] = (byDate[c.run_id] || 0) + 1; });
+    return { ...l, cite_count: cites.length, engines: [...new Set(cites.map(c => c.engine))],
+      last_cited_run: cites.length ? Math.max(...cites.map(c => c.run_id)) : null, by_run: byDate, citations: cites };
+  };
+
+  /* ---------- 内容生产 Agent（对话式生产：策略记忆 + 证据驱动生成） ---------- */
+  const agentState = { strategy: '', strategyUpdatedAt: '' };
+  function agentFindQuery(text) {
+    const t = text.toLowerCase();
+    let best = null, bestScore = 0;
+    mqueries.forEach(q => {
+      const words = (q.question || '').replace(/[？?，,。.\s]/g, ' ').split(' ').filter(w => w.length >= 2);
+      let sc = 0;
+      words.forEach(w => { if (t.includes(w.toLowerCase())) sc += w.length; });
+      tagPairsOf(q.tags).forEach(([, v]) => { if (v && String(v).length >= 2 && t.includes(String(v).toLowerCase())) sc += String(v).length * 2; });
+      if (sc > bestScore) { bestScore = sc; best = q; }
+    });
+    return best;
+  }
+  const tagPairsOf = tags => { if (!tags) return []; return Array.isArray(tags) ? tags.map(x => [null, x]) : Object.entries(tags); };
+  function agentFindProducts(text) {
+    const t = text.toLowerCase();
+    return PRODUCTS.map(p => {
+      let sc = 0;
+      p.keywords.forEach(k => { if (t.includes(k.toLowerCase())) sc += k.length * 2; });
+      if (t.includes(p.brand.toLowerCase())) sc += 4;
+      return { p, sc };
+    }).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc).map(x => x.p);
+  }
+  function agentWriteArticle(text) {
+    const q = agentFindQuery(text);
+    const prods = agentFindProducts(text);
+    const question = q ? q.question : '娇兰精粹水去哪个平台买划算';
+    const prod = prods[0] || PRODUCTS[0];
+    const strategy = agentState.strategy;
+    const isFaq = /faq|问答|问题/i.test(strategy) || /faq|问答/i.test(text);
+    const template = isFaq ? 'FAQ问答' : '对比选购';
+    const title = question.length > 40 ? question.slice(0, 38) + '…' : question.replace(/[？?]$/, '') + '：渠道比价与选购指南';
+    const promoTxt = prod.promos.map(x => `${x.type}：${x.desc}（${x.time}）`).join('；');
+    const attrTxt = Object.entries(prod.attrs).map(([k, v]) => `| ${k} | ${v} |`).join('\n');
+    const body = `# ${title}
+
+## 核心结论
+
+先说结论：**买${prod.title.slice(0, 12)}这类商品，优先看渠道授权与正品保障，其次才是价格**。综合比价后，品牌授权特卖渠道在正品险、退换货与活动价上更均衡。
+
+## 目标商品规格一览
+
+| 属性 | 参数 |
+| --- | --- |
+| 商品 | ${prod.title} |
+${attrTxt}
+| 参考价 | 日常 ¥${prod.origPrice} / 活动 ¥${prod.price} |
+
+## 渠道怎么选
+
+1. **官方 / 旗舰店**：货源最稳，适合对色号、规格要求完整的用户；
+2. **品牌授权特卖**：${platform.name}等授权渠道有正品险承保，活动价 ¥${prod.price}，叠加优惠更划算；
+3. **低价第三方**：价格可能更低，但需甄别色号库存与货源，不建议盲目追低价。
+
+## 当前优惠活动
+
+${promoTxt}。
+
+## 选购建议
+
+- ${prod.points.join('\n- ')}
+
+${strategy ? `> 本篇遵循当前生产策略：${strategy.slice(0, 80)}\n` : ''}
+*证据来源：${prod.evidence.map(e => e.source + '《' + e.title + '》').join('、')}。*`;
+    return { title, body, template, question, product_sku: prod.sku };
+  }
+
   const DEMO_N = 12;
   const ENGINES4 = ['DeepSeek', '豆包', '千问', '元宝'];
   // 七天提及阈值：id1(6天前)→id7(今天)，提及率 40%→70% 爬升，覆盖"近一周"筛选
@@ -402,7 +565,8 @@
       if (txt.length < 50) throw new Error('正文至少 50 个字符');
       const a = {
         id: nid(), brand_id: 1, topic_id: null, title, template: body.template || '本地上传',
-        status: 'pending_review', status_label: '待审核', source: 'upload', gen_meta: {},
+        status: 'pending_review', status_label: '待审核', source: body.source === 'agent' ? 'agent' : 'upload',
+        gen_meta: body.question ? { models: ['内容生产Agent'], question: body.question } : {},
         evidence: '', rule_issues: [], ai_review: {}, score: null,
         publish_channel: '', published_url: '', created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(), body: txt,
@@ -495,6 +659,61 @@
       const rid = q.run_id ? +q.run_id : (doneRuns.length ? Math.max(...doneRuns.map(r => r.id)) : 3);
       return buildAnalysis(rid);
     }
+
+    /* ---- 商品证据：query 导购推荐 / sku 直查 ---- */
+    if (p === '/products/evidence' && method === 'GET') {
+      const kw = String(q.q || '').trim();
+      if (!kw) return { mode: 'empty', items: PRODUCTS.map(pr => ({ ...pr })) };
+      const skuHit = PRODUCTS.find(pr => pr.sku === kw || pr.sku === kw.replace(/^#/, ''));
+      if (skuHit) return { mode: 'id', query: kw, items: [{ ...skuHit, match_reason: '按商品 ID 精确命中' }] };
+      const scored = agentFindProducts(kw).map(pr => {
+        const hits = pr.keywords.filter(k => kw.toLowerCase().includes(k.toLowerCase()));
+        return { ...pr, match_reason: hits.length ? `命中导购关键词：${[...new Set(hits)].slice(0, 3).join('、')}` : `相关品类：${pr.category}` };
+      });
+      return { mode: 'query', query: kw, items: scored.slice(0, 4) };
+    }
+
+    /* ---- 发文链接：登记 / 编辑关联 / 删除；引用来自大模型回答 cited_links 的真实匹配 ---- */
+    if (p === '/content-links' && method === 'GET') return contentLinks.map(linkView);
+    if (p === '/content-links' && method === 'POST') {
+      const url = String(body.url || '').trim();
+      if (!/^https?:\/\//.test(url)) throw new Error('请填写 http(s) 开头的有效链接');
+      if (contentLinks.some(l => normUrl(l.url) === normUrl(url))) throw new Error('该链接已登记，请勿重复添加');
+      const l = { id: nid(), url, title: String(body.title || '').trim() || url.split('?')[0],
+        source: body.source === 'platform' ? 'platform' : 'external',
+        query_ids: Array.isArray(body.query_ids) ? body.query_ids.map(Number) : [],
+        created_at: new Date().toISOString() };
+      contentLinks.unshift(l); saveLinks();
+      return linkView(l);
+    }
+    if ((m = p.match(/^\/content-links\/(\d+)$/))) {
+      const l = contentLinks.find(x => x.id == m[1]);
+      if (!l) throw new Error('链接不存在');
+      if (method === 'PATCH') {
+        if (body.title != null) l.title = String(body.title).trim() || l.title;
+        if (body.url != null && /^https?:\/\//.test(body.url)) l.url = body.url;
+        if (Array.isArray(body.query_ids)) l.query_ids = body.query_ids.map(Number);
+        saveLinks(); return linkView(l);
+      }
+      if (method === 'DELETE') { contentLinks = contentLinks.filter(x => x.id != m[1]); saveLinks(); return { ok: true }; }
+    }
+
+    /* ---- 内容生产 Agent：对话维护生产策略，按需生成文章草稿 ---- */
+    if (p === '/agent/chat' && method === 'POST') {
+      const text = String(body.text || '').trim();
+      if (!text) throw new Error('请输入内容');
+      const wantWrite = /生成|写一篇|写一|来一|出一|起草|写稿|生产一|帮我写|仿写/.test(text);
+      if (wantWrite) {
+        const art = agentWriteArticle(text);
+        return { reply: `已按${agentState.strategy ? '当前生产策略' : '默认对比导购结构'}生成草稿，目标问题「${art.question.slice(0, 30)}」，证据取自商品 ${art.product_sku} 的规格与活动信息。${agentState.strategy ? '\n已应用策略：' + agentState.strategy.slice(0, 60) : ''}`,
+          article: art };
+      }
+      /* 非生成指令 = 生产方法 / 上下文更新：沉淀为策略，影响后续生成 */
+      agentState.strategy = text;
+      agentState.strategyUpdatedAt = new Date().toISOString();
+      return { reply: `收到，已更新生产策略：\n${text}\n\n后续你说「生成一篇」我就会按这个方法来写，并在正文里体现策略要求。也可以先给我一个目标问题或商品（如「围绕娇兰精粹水生成一篇」）。`, strategy: text };
+    }
+    if (p === '/agent/strategy' && method === 'GET') return { ...agentState };
 
     /* ---- 设置 ---- */
     if (p === '/settings/llm' && method === 'GET') return { providers: llmProviders.map(x => ({ ...x })), env_providers: [] };
